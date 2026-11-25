@@ -1,0 +1,269 @@
+/**
+ * Zod schemas shared by web and api. Every request body, response and JSON column is parsed with these.
+ */
+import { z } from 'zod';
+
+// ---------- primitives ----------
+export const id = z.string().min(1).max(64);
+export const view = z.enum(['side', 'back']);
+export const surface = z.enum(['treadmill', 'overground']);
+export const confidence = z.enum(['high', 'medium', 'low']);
+export const bandState = z.enum(['within', 'close', 'outside', 'info']);
+export const role = z.enum(['admin', 'coach']);
+const email = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .pipe(z.email({ message: 'Enter a valid email address' }))
+  .refine((v) => v.length <= 254, 'Email is too long');
+
+// ---------- auth ----------
+export const loginBody = z.object({ email: z.string().trim().min(1).max(254), password: z.string().min(1).max(200) });
+export const PASSWORD_MIN = 10;
+export const changePasswordBody = z.object({
+  currentPassword: z.string().min(1).max(200),
+  newPassword: z.string().min(PASSWORD_MIN, `Use at least ${PASSWORD_MIN} characters`).max(200),
+});
+export const user = z.object({
+  id,
+  email: z.string(),
+  name: z.string(),
+  role,
+  isActive: z.boolean(),
+  mustChangePassword: z.boolean(),
+  createdAt: z.number(),
+  lastLoginAt: z.number().nullable(),
+});
+export type User = z.infer<typeof user>;
+
+// ---------- admin ----------
+export const createCoachBody = z.object({ name: z.string().trim().min(1, 'Enter a name').max(120), email });
+export const createCoachResponse = z.object({ user, oneTimePassword: z.string() });
+export const patchUserBody = z.object({ action: z.enum(['deactivate', 'reactivate', 'reset_password']) });
+export const patchUserResponse = z.object({ user, oneTimePassword: z.string().optional() });
+
+export const band = z.object({
+  metric_key: z.string().min(1).max(64),
+  view,
+  low: z.number(),
+  high: z.number(),
+  tolerance: z.number().min(0),
+  pace_slope: z.number(),
+  evidence_weight: z.number().min(0).max(5),
+  direction_low: z.string().max(60),
+  direction_high: z.string().max(60),
+  explain_within: z.string().max(300),
+  explain_low: z.string().max(300),
+  explain_high: z.string().max(300),
+  unit: z.string().max(16).optional(),
+  source: z.enum(['verified', 'convention']).optional(),
+});
+export type BandRow = z.infer<typeof band>;
+export const putBandsBody = z.object({ bands: z.array(band.refine((b) => b.low <= b.high, 'Low must not exceed high')).max(100) });
+
+export const drillLevel = z.enum(['all', 'intermediate', 'advanced']);
+export const drill = z.object({
+  id,
+  title: z.string().min(1).max(120),
+  description: z.string().max(600),
+  targets: z.array(z.string().max(64)).max(12),
+  level: drillLevel,
+  videoUrl: z.string().url().max(500).nullable().optional(),
+  active: z.boolean().default(true),
+});
+export type Drill = z.infer<typeof drill>;
+export const createDrillBody = drill.omit({ id: true }).extend({ id: z.string().regex(/^[a-z0-9_-]{1,32}$/).optional() });
+export const patchDrillBody = drill.omit({ id: true }).partial();
+
+export const llmProvider = z.enum(['openrouter', 'gemini', 'anthropic']);
+export const settings = z.object({ llmProvider, llmModel: z.string().max(120), visionEnabled: z.boolean() });
+export type Settings = z.infer<typeof settings>;
+export const settingsResponse = settings.extend({
+  keys: z.object({ openrouter: z.boolean(), gemini: z.boolean(), anthropic: z.boolean() }),
+});
+
+// ---------- athletes ----------
+export const athleteBody = z.object({
+  name: z.string().trim().min(1, 'Enter a name').max(120),
+  heightCm: z.number().min(100, 'Height looks too low').max(230, 'Height looks too high'),
+  weightKg: z.number().min(25).max(200).nullable().optional(),
+  dateOfBirth: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .nullable()
+    .optional(),
+  typicalPaceSPerKm: z.number().min(120).max(900).nullable().optional(),
+  goals: z.string().max(500).nullable().optional(),
+  notes: z.string().max(2000).nullable().optional(),
+});
+export const createAthleteBody = athleteBody.extend({
+  consent: z.literal(true, { message: 'Confirm the athlete has agreed to be filmed and analysed' }),
+  guardianConsent: z.boolean().optional(),
+});
+export const patchAthleteBody = athleteBody.partial();
+export const athlete = z.object({
+  id,
+  name: z.string(),
+  heightCm: z.number(),
+  weightKg: z.number().nullable(),
+  dateOfBirth: z.string().nullable(),
+  typicalPaceSPerKm: z.number().nullable(),
+  goals: z.string().nullable(),
+  notes: z.string().nullable(),
+  consentAt: z.number(),
+  guardianConsentAt: z.number().nullable(),
+  createdAt: z.number(),
+  lastAnalysisAt: z.number().nullable(),
+  analysisCount: z.number(),
+  nextRetestAt: z.number().nullable(),
+});
+export type Athlete = z.infer<typeof athlete>;
+
+// ---------- analysis result (mirrors @stridewise/biomech AnalysisResult) ----------
+export const metricResult = z.object({
+  key: z.string(),
+  value: z.number(),
+  unit: z.string(),
+  label: z.string().optional(),
+  left: z.number().optional(),
+  right: z.number().optional(),
+  perStride: z.array(z.number()),
+  state: bandState,
+  direction: z.string().optional(),
+  band: z.tuple([z.number(), z.number()]).optional(),
+  confidence,
+  symmetryPct: z.number().optional(),
+  extra: z.record(z.string(), z.number()).optional(),
+});
+export type MetricResultT = z.infer<typeof metricResult>;
+export const qualityCheck = z.object({
+  key: z.string(),
+  status: z.enum(['pass', 'warn', 'fail']),
+  message: z.string(),
+  value: z.number().optional(),
+});
+export const qualityReport = z.object({ overall: z.enum(['good', 'fair', 'poor']), checks: z.array(qualityCheck) });
+export type QualityReportT = z.infer<typeof qualityReport>;
+export const gaitEvent = z.object({
+  foot: z.enum(['L', 'R']),
+  type: z.enum(['strike', 'toeoff']),
+  tMs: z.number(),
+  frame: z.number().int(),
+  quality: z.number(),
+});
+export const keyframeLabel = z.enum(['foot_strike', 'midstance', 'toe_off']);
+export const keyframe = z.object({ label: keyframeLabel, frame: z.number().int(), tMs: z.number(), foot: z.enum(['L', 'R']) });
+export const analysisResult = z.object({
+  engineVersion: z.string(),
+  view,
+  fps: z.number(),
+  strideCount: z.number().int(),
+  events: z.array(gaitEvent).max(2000),
+  metrics: z.array(metricResult).max(60),
+  priorities: z.array(z.string()).max(3),
+  quality: qualityReport,
+  keyframes: z.array(keyframe).max(6),
+  blocked: z.string().optional(),
+  scale: z
+    .object({ mPerPx: z.number(), legPx: z.number(), groundSlopeDeg: z.number(), direction: z.union([z.literal(1), z.literal(-1)]) })
+    .optional(),
+});
+export type AnalysisResultT = z.infer<typeof analysisResult>;
+
+export const keypointsFile = z.object({
+  format: z.literal('stridewise-keypoints'),
+  version: z.literal(1),
+  width: z.number().positive(),
+  height: z.number().positive(),
+  frames: z.array(z.array(z.number())).max(20000),
+  meta: z.record(z.string(), z.union([z.string(), z.number()])).optional(),
+});
+export type KeypointsFileT = z.infer<typeof keypointsFile>;
+
+const JPEG_DATA_URL = /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/;
+export const keyframeUpload = keyframe.extend({
+  dataUrl: z.string().max(1_500_000).regex(JPEG_DATA_URL, 'Keyframes must be JPEG data URLs'),
+});
+
+export const createAnalysisBody = z.object({
+  athleteId: id,
+  view,
+  surface,
+  speedKmh: z.number().min(0).max(40).nullable().optional(),
+  result: analysisResult,
+  keypoints: keypointsFile,
+  keyframes: z.array(keyframeUpload).max(6),
+  keepVideo: z.boolean().default(false),
+});
+export type CreateAnalysisBody = z.infer<typeof createAnalysisBody>;
+
+export const analysisSummary = z.object({
+  id,
+  athleteId: id,
+  view,
+  surface,
+  speedKmh: z.number().nullable(),
+  fps: z.number(),
+  strideCount: z.number(),
+  engineVersion: z.string(),
+  qualityOverall: z.enum(['good', 'fair', 'poor']),
+  priorities: z.array(z.string()),
+  metrics: z.array(z.object({ key: z.string(), value: z.number(), state: bandState, unit: z.string(), label: z.string().optional() })),
+  createdAt: z.number(),
+});
+export type AnalysisSummary = z.infer<typeof analysisSummary>;
+
+// ---------- insights ----------
+export const insightFocus = z.object({
+  metric: z.string(),
+  finding: z.string().max(300),
+  why_it_matters: z.string().max(300),
+  cue: z.string().max(120),
+  drill_ids: z.array(z.string()).max(3),
+  certainty: confidence,
+});
+export const insightOutput = z.object({
+  headline: z.string().min(10).max(200),
+  strengths: z.array(z.string().max(200)).max(4),
+  focus_areas: z.array(insightFocus).min(1).max(3),
+  progress_note: z.string().max(300),
+  retest_in_weeks: z.number().int().min(3).max(8),
+  caveats: z.array(z.string().max(200)).max(4),
+});
+export type InsightOutput = z.infer<typeof insightOutput>;
+
+export const insightRecord = z.object({
+  source: z.enum(['llm', 'rules']),
+  output: insightOutput,
+  provider: z.string().nullable(),
+  model: z.string().nullable(),
+  promptVersion: z.string(),
+  createdAt: z.number(),
+  cached: z.boolean(),
+  fallbackReason: z.string().optional(),
+});
+export type InsightRecord = z.infer<typeof insightRecord>;
+
+export const analysisDetail = analysisSummary.extend({
+  athlete: z.object({ id, name: z.string(), heightCm: z.number() }),
+  quality: qualityReport,
+  metrics: z.array(metricResult),
+  events: z.array(gaitEvent),
+  keyframes: z.array(keyframe.extend({ url: z.string() })),
+  hasVideo: z.boolean(),
+  hasKeypoints: z.boolean(),
+  promptVersion: z.string().nullable(),
+  insight: insightRecord.nullable(),
+  drills: z.array(drill),
+});
+export type AnalysisDetail = z.infer<typeof analysisDetail>;
+
+// ---------- share ----------
+export const createShareBody = z.object({ days: z.union([z.literal(1), z.literal(7), z.literal(14), z.literal(30)]).default(14) });
+export const createShareResponse = z.object({ token: z.string(), url: z.string(), expiresAt: z.number() });
+export const sharedReport = analysisDetail
+  .omit({ athlete: true, athleteId: true })
+  .extend({ athleteFirstName: z.string(), expiresAt: z.number() });
+export type SharedReport = z.infer<typeof sharedReport>;
+
+export const errorBody = z.object({ error: z.string() });

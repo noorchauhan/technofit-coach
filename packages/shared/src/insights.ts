@@ -1,0 +1,247 @@
+/**
+ * LLM insight contract (docs/INSIGHTS.md) and the rule-based fallback.
+ * The LLM never measures; it writes prose from finished metrics. The fallback writes from reference_bands.explain_*.
+ */
+import { z } from 'zod';
+import { confidence, view, surface, bandState, type InsightOutput, type BandRow, type Drill } from './schemas';
+import { METRIC_INFO, formatValue, metricName } from './metricInfo';
+
+export const insightMetricInput = z.object({
+  key: z.string(),
+  value: z.number(),
+  unit: z.string(),
+  band: z.tuple([z.number(), z.number()]).optional(),
+  state: bandState,
+  direction: z.string().optional(),
+  confidence,
+});
+
+export const insightInput = z.object({
+  athlete: z.object({
+    height_cm: z.number(),
+    weight_kg: z.number().optional(),
+    pace_min_per_km: z.number().optional(),
+    goal: z.string().optional(),
+    experience: z.string().optional(),
+  }),
+  capture: z.object({ view, surface, fps: z.number(), strides: z.number() }),
+  quality: z.object({ overall: z.enum(['good', 'fair', 'poor']), warnings: z.array(z.string()) }),
+  metrics: z.array(insightMetricInput),
+  priorities: z.array(z.string()).max(3),
+  previous: z
+    .object({ date: z.string(), changes: z.array(z.object({ key: z.string(), from: z.number(), to: z.number() })) })
+    .optional(),
+  allowed_drills: z.array(z.object({ id: z.string(), title: z.string(), targets: z.array(z.string()) })),
+});
+export type InsightInput = z.infer<typeof insightInput>;
+
+/** JSON schema for structured output (kept in step with insightOutput in schemas.ts). */
+export const INSIGHT_JSON_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['headline', 'strengths', 'focus_areas', 'progress_note', 'retest_in_weeks', 'caveats'],
+  properties: {
+    headline: { type: 'string', minLength: 10, maxLength: 200 },
+    strengths: { type: 'array', maxItems: 4, items: { type: 'string', maxLength: 200 } },
+    focus_areas: {
+      type: 'array',
+      minItems: 1,
+      maxItems: 3,
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['metric', 'finding', 'why_it_matters', 'cue', 'drill_ids', 'certainty'],
+        properties: {
+          metric: { type: 'string' },
+          finding: { type: 'string', maxLength: 300 },
+          why_it_matters: { type: 'string', maxLength: 300 },
+          cue: { type: 'string', maxLength: 120 },
+          drill_ids: { type: 'array', maxItems: 3, items: { type: 'string' } },
+          certainty: { type: 'string', enum: ['high', 'medium', 'low'] },
+        },
+      },
+    },
+    progress_note: { type: 'string', maxLength: 300 },
+    retest_in_weeks: { type: 'integer', minimum: 3, maximum: 8 },
+    caveats: { type: 'array', maxItems: 4, items: { type: 'string', maxLength: 200 } },
+  },
+} as const;
+
+/** Numbers allowed in prose: everything in the input, plus small counts and the retest window. */
+export function allowedNumbers(input: InsightInput): Set<string> {
+  const out = new Set<string>();
+  const add = (n: number) => {
+    if (!Number.isFinite(n)) return;
+    for (const d of [0, 1, 2]) out.add(String(Number(n.toFixed(d))));
+    out.add(String(Math.round(n)));
+    out.add(String(Math.abs(Math.round(n))));
+  };
+  for (const m of input.metrics) {
+    add(m.value);
+    if (m.band) {
+      add(m.band[0]);
+      add(m.band[1]);
+    }
+  }
+  for (const c of input.previous?.changes ?? []) {
+    add(c.from);
+    add(c.to);
+    add(c.to - c.from);
+  }
+  add(input.capture.fps);
+  add(input.capture.strides);
+  add(input.athlete.height_cm);
+  if (input.athlete.weight_kg) add(input.athlete.weight_kg);
+  if (input.athlete.pace_min_per_km) add(input.athlete.pace_min_per_km);
+  for (let i = 0; i <= 10; i++) out.add(String(i)); // counts, retest weeks, "3 drills"
+  return out;
+}
+
+/** Server-side checks after Zod (docs/INSIGHTS.md). Returns a list of problems; empty means accepted. */
+export function checkInsight(out: InsightOutput, input: InsightInput): string[] {
+  const problems: string[] = [];
+  const keys = new Set(input.metrics.map((m) => m.key));
+  const drills = new Map(input.allowed_drills.map((d) => [d.id, d]));
+  for (const f of out.focus_areas) {
+    if (!keys.has(f.metric)) problems.push(`focus metric "${f.metric}" is not in the input`);
+    for (const id of f.drill_ids) {
+      const d = drills.get(id);
+      if (!d) problems.push(`drill "${id}" is not in allowed_drills`);
+      else if (!d.targets.includes(f.metric)) problems.push(`drill "${id}" does not target ${f.metric}`);
+    }
+  }
+  const allowed = allowedNumbers(input);
+  const prose = [out.headline, ...out.strengths, out.progress_note, ...out.caveats, ...out.focus_areas.flatMap((f) => [f.finding, f.why_it_matters, f.cue])];
+  for (const text of prose) {
+    for (const match of text.matchAll(/-?\d+(?:\.\d+)?/g)) {
+      const n = Number(match[0]);
+      const variants = [match[0], String(n), String(Math.abs(n))];
+      if (!variants.some((v) => allowed.has(v))) problems.push(`number ${match[0]} does not appear in the input`);
+    }
+  }
+  return problems;
+}
+
+/** Build the LLM input from a saved analysis. Never includes name, email or date of birth. */
+export function buildInsightInput(args: {
+  athlete: { heightCm: number; weightKg?: number | null; typicalPaceSPerKm?: number | null; goals?: string | null };
+  capture: { view: 'side' | 'back'; surface: 'treadmill' | 'overground'; fps: number; strides: number };
+  quality: { overall: 'good' | 'fair' | 'poor'; checks: { status: string; message: string }[] };
+  metrics: { key: string; value: number; unit: string; band?: [number, number]; state: 'within' | 'close' | 'outside' | 'info'; direction?: string; confidence: 'high' | 'medium' | 'low'; label?: string }[];
+  priorities: string[];
+  previous?: { date: string; metrics: { key: string; value: number }[] };
+  drills: Drill[];
+}): InsightInput {
+  const metrics = args.metrics
+    .filter((m) => m.unit !== 'class')
+    .map((m) => ({
+      key: m.key,
+      value: m.value,
+      unit: m.unit,
+      ...(m.band ? { band: m.band } : {}),
+      state: m.state,
+      ...(m.direction ? { direction: m.direction } : {}),
+      confidence: m.confidence,
+    }));
+  const changes = args.previous
+    ? args.previous.metrics
+        .map((p) => {
+          const now = args.metrics.find((m) => m.key === p.key);
+          return now && args.priorities.includes(p.key) ? { key: p.key, from: p.value, to: now.value } : null;
+        })
+        .filter((x): x is { key: string; from: number; to: number } => !!x)
+    : [];
+  return {
+    athlete: {
+      height_cm: args.athlete.heightCm,
+      ...(args.athlete.weightKg ? { weight_kg: args.athlete.weightKg } : {}),
+      ...(args.athlete.typicalPaceSPerKm ? { pace_min_per_km: Number((args.athlete.typicalPaceSPerKm / 60).toFixed(2)) } : {}),
+      ...(args.athlete.goals ? { goal: args.athlete.goals.slice(0, 200) } : {}),
+    },
+    capture: args.capture,
+    quality: { overall: args.quality.overall, warnings: args.quality.checks.filter((c) => c.status !== 'pass').map((c) => c.message) },
+    metrics,
+    priorities: args.priorities.slice(0, 3),
+    ...(args.previous ? { previous: { date: args.previous.date, changes } } : {}),
+    allowed_drills: args.drills.filter((d) => d.active !== false).map((d) => ({ id: d.id, title: d.title, targets: d.targets })),
+  };
+}
+
+const CUES: Record<string, string> = {
+  cadence: 'Quick, light steps.',
+  ground_contact_time: 'Light feet, like the ground is hot.',
+  overstride_shank_angle: 'Land under your hips.',
+  knee_flexion_contact: 'Soft knee as you land.',
+  knee_flexion_stance_peak: 'Stay tall through the hips.',
+  hip_extension_toeoff: 'Push the ground away behind you.',
+  trunk_lean: 'Tall, with a slight lean from the ankles.',
+  vertical_oscillation: 'Run forward, not up.',
+  arm_carriage: 'Relaxed elbows, hands brush the hips.',
+  pelvic_drop: 'Keep the hips level.',
+  knee_alignment: 'Knee over the second toe.',
+  step_width: 'Feet either side of a line.',
+  lateral_trunk_lean: 'Stay centred over the hips.',
+};
+
+/** Rule-based insight from band explanations: used when no LLM key is set or the LLM output fails checks. */
+export function ruleBasedInsight(input: InsightInput, bands: BandRow[]): InsightOutput {
+  const bandFor = (key: string) => bands.find((b) => b.metric_key === key && b.view === input.capture.view);
+  const byKey = new Map(input.metrics.map((m) => [m.key, m]));
+  const pri = input.priorities.filter((k) => byKey.has(k)).slice(0, 3);
+  const focus = pri.map((key) => {
+    const m = byKey.get(key)!;
+    const b = bandFor(key);
+    const below = m.band ? m.value < m.band[0] : false;
+    const explain = (b ? (below ? b.explain_low : b.explain_high) || b.explain_within : '') || 'Worth working on.';
+    const info = METRIC_INFO[key];
+    const val = `${formatValue(key, m.value)}${info?.unitLabel ? ' ' + info.unitLabel : ''}`;
+    const drills = input.allowed_drills.filter((d) => d.targets.includes(key)).slice(0, 2).map((d) => d.id);
+    return {
+      metric: key,
+      finding: `${metricName(key)}: ${val}${m.direction ? `, ${m.direction}` : ''}.`.slice(0, 300),
+      why_it_matters: explain.slice(0, 300),
+      cue: (CUES[key] ?? 'Small, steady changes.').slice(0, 120),
+      drill_ids: drills,
+      certainty: m.confidence,
+    };
+  });
+  if (!focus.length) {
+    // nothing outside range: keep the strongest message about consistency
+    const first = input.metrics.find((m) => m.state === 'within') ?? input.metrics[0];
+    focus.push({
+      metric: first?.key ?? 'cadence',
+      finding: 'Every scored measure is within its range.',
+      why_it_matters: 'Keep the current form and re-film after a training block to track change.',
+      cue: 'Keep it relaxed.',
+      drill_ids: [],
+      certainty: first?.confidence ?? 'medium',
+    });
+  }
+  const strengths = input.metrics
+    .filter((m) => m.state === 'within' && bandFor(m.key)?.explain_within)
+    .sort((a, b) => (bandFor(b.key)?.evidence_weight ?? 0) - (bandFor(a.key)?.evidence_weight ?? 0))
+    .slice(0, 3)
+    .map((m) => bandFor(m.key)!.explain_within.slice(0, 200));
+  const caveats: string[] = [];
+  if (input.quality.overall !== 'good') caveats.push('Video quality was not ideal; re-film to confirm these results.');
+  if (focus.some((f) => f.certainty !== 'high')) caveats.push('Some measures have lower confidence from a single camera; treat them as a guide.');
+  const top = focus[0];
+  const headline = pri.length
+    ? `Main focus: ${metricName(top.metric).toLowerCase()}. ${CUES[top.metric] ?? ''}`.trim()
+    : 'Form looks consistent. Keep building and re-test after your next block.';
+  let progress = '';
+  if (input.previous?.changes.length) {
+    progress = input.previous.changes
+      .map((c) => `${metricName(c.key)} ${formatValue(c.key, c.from)} → ${formatValue(c.key, c.to)}`)
+      .join('; ')
+      .slice(0, 300);
+  }
+  return {
+    headline: headline.length >= 10 ? headline.slice(0, 200) : 'Main focus for the next block.',
+    strengths,
+    focus_areas: focus,
+    progress_note: progress,
+    retest_in_weeks: 4,
+    caveats: caveats.slice(0, 4),
+  };
+}
