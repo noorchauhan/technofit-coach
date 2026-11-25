@@ -110,3 +110,10 @@ The project owner asked for a system built from Ochy's published techniques and 
 - **Cadence from pelvis-based steps.** On the same real data, cadence from Ochy's pelvis-based steps (Milner & Paquette) matched OptiTrack marker cadence with MAE 0.37 spm (max 1.6) against 0.79 spm (max 2.7) for foot-based steps. Phone foot keypoints are the noisiest. Cadence and step length therefore come from pelvis-based steps whichever method is chosen; contact, flight and swing timing come from the selected detector.
 - `ENGINE_VERSION` 1.2.0 (cadence source changed; 1.1.0 added the Ochy outputs).
 
+
+## Claude model selection (2026-11-25)
+
+- Admin › AI settings: with Anthropic as the provider, the model is a dropdown of current Claude models (Opus 5.5 default, Sonnet 5.5, Haiku 5.5, Fable 5.2, and the previous Opus 5 / Sonnet 5 / Haiku 4.5) plus "Other" to type any model ID. The list lives in `packages/shared/src/llmModels.ts`. Mythos is left out (verified organizations only).
+- The Anthropic adapter now uses the official SDK (`@anthropic-ai/sdk`, Apache-2.0) with structured outputs (`betaZodOutputFormat` on the insight schema). It sends no `temperature`: current Claude models reject sampling parameters, which made the old raw-HTTP adapter fail every call and silently fall back to rules. Effort is `medium` where supported. On Opus 5.5 / Opus 5 / Sonnet 5.5 / Fable it sends the server-side refusal fallback (`fallbacks: "default"`); Haiku has none. A refusal that still stands counts as a failure, so the rule-based notes are used. SDK retries are off because the insights service retries once with the validation errors.
+- Default Anthropic model changed from `claude-sonnet-5-5` to `claude-opus-5-5`.
+- The model field refuses values that look like API keys (`sk-…`, `AIza…`). Keys go only in the server `.env`.

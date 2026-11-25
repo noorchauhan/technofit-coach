@@ -15,6 +15,7 @@
     "tsx": "^4.23.15"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.14.0",
     "@hono/node-server": "^2.1.11",
     "@node-rs/argon2": "^2.2.2",
     "@stridewise/biomech": "workspace:^",

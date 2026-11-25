@@ -141,6 +141,10 @@ describe('bands, drills, settings', () => {
     const put = await k.req('PUT', '/api/admin/settings', { cookie: admin, json: { llmProvider: 'anthropic', llmModel: 'claude-sonnet-5-5', visionEnabled: true } });
     expect(await put.json()).toMatchObject({ llmProvider: 'anthropic', llmModel: 'claude-sonnet-5-5', visionEnabled: true });
     expect((await k.req('PUT', '/api/admin/settings', { cookie: admin, json: { llmProvider: 'other' } })).status).toBe(400);
+    // an API key pasted into the model field is refused, with a message saying where keys go
+    const leak = await k.req('PUT', '/api/admin/settings', { cookie: admin, json: { llmProvider: 'anthropic', llmModel: 'sk-ant-api03-abc', visionEnabled: false } });
+    expect(leak.status).toBe(400);
+    expect((await leak.json()).error).toMatch(/API key/);
     k.close();
   });
 });

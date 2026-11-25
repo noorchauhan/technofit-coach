@@ -76,7 +76,12 @@ export const createDrillBody = drill.omit({ id: true }).extend({ id: z.string().
 export const patchDrillBody = drill.omit({ id: true }).partial();
 
 export const llmProvider = z.enum(['openrouter', 'gemini', 'anthropic']);
-export const settings = z.object({ llmProvider, llmModel: z.string().max(120), visionEnabled: z.boolean() });
+/** A model name, never a secret: keys live only in the server environment. */
+export const llmModelName = z
+  .string()
+  .max(120)
+  .refine((v) => !/^\s*(sk-|AIza|sk_)/.test(v), 'That looks like an API key. Keys go in the server .env file, not in the model field.');
+export const settings = z.object({ llmProvider, llmModel: llmModelName, visionEnabled: z.boolean() });
 export type Settings = z.infer<typeof settings>;
 export const settingsResponse = settings.extend({
   keys: z.object({ openrouter: z.boolean(), gemini: z.boolean(), anthropic: z.boolean() }),
