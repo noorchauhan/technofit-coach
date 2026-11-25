@@ -1151,3 +1151,24 @@ details summary {
   display: flex;
   align-items: center;
 }
+.score-bar {
+  position: relative;
+  height: 8px;
+  border-radius: var(--radius-pill);
+  background: var(--line);
+  overflow: hidden;
+}
+.score-bar > span {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  border-radius: var(--radius-pill);
+}
+.trend .t-dashed {
+  stroke-dasharray: 6 5;
+}
+.trend .t-axis-line {
+  stroke: var(--line);
+  stroke-width: 1;
+}

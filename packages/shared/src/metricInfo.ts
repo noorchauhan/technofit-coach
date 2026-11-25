@@ -124,6 +124,34 @@ export const METRIC_INFO: Record<string, MetricInfo> = {
     how: 'Shoulder-elbow-wrist angle averaged over each stride.',
     scaleLow: 'tighter', scaleHigh: 'straighter',
   }),
+  swing_time: I({
+    key: 'swing_time', name: 'Swing time', short: 'Swing', unitLabel: 'ms', decimals: 0,
+    definition: 'Time each foot spends in the air, from toe-off to its next landing.',
+    why: 'Swing time and contact time together make the stride. Shown for context.',
+    how: 'Next foot strike of the same foot minus toe-off. Median over strides.',
+    scaleLow: 'shorter', scaleHigh: 'longer',
+  }),
+  rear_knee_flexion_strike: I({
+    key: 'rear_knee_flexion_strike', name: 'Back knee at landing', short: 'Back knee', unitLabel: '°', decimals: 0,
+    definition: 'How bent the trailing leg’s knee is at the moment the other foot lands.',
+    why: 'Shows how quickly the back leg folds and recovers. It rises naturally with pace. Shown for context.',
+    how: 'Hip-knee-ankle angle of the opposite leg at each foot strike, median over strides.',
+    scaleLow: 'straighter', scaleHigh: 'more folded',
+  }),
+  head_angle: I({
+    key: 'head_angle', name: 'Head position', short: 'Head', unitLabel: '°', decimals: 1,
+    definition: 'Tilt of the line from ear to nose against level, averaged over the stride. Positive means chin down.',
+    why: 'Looking well down or up tends to pull the trunk with it. Shown for context.',
+    how: 'Ear-to-nose line against horizontal on the camera side, averaged over each stride.',
+    scaleLow: 'chin up', scaleHigh: 'chin down',
+  }),
+  running_style: I({
+    key: 'running_style', name: 'Running style', short: 'Style', unitLabel: '', decimals: 0,
+    definition: 'Where the runner sits on two axes at this pace: step rate and share of each stride on the ground.',
+    why: 'Describes how the runner moves, not how well. Push is balanced; Stick and Bounce take quick steps; Hop and Sit take fewer, longer steps.',
+    how: 'Cadence and duty factor are compared with typical values for this speed; the combination gives one of five styles (after van Oeveren et al. 2021).',
+    scaleLow: 'fewer steps', scaleHigh: 'quicker steps',
+  }),
   speed: I({
     key: 'speed', name: 'Speed', short: 'Speed', unitLabel: 'km/h', decimals: 1,
     definition: 'Running speed for this clip.',
@@ -171,7 +199,7 @@ export const METRIC_INFO: Record<string, MetricInfo> = {
 export const metricName = (key: string) => METRIC_INFO[key]?.name ?? key.replace(/_/g, ' ');
 
 export function formatValue(key: string, value: number, label?: string): string {
-  if (key === 'foot_strike_pattern') return label ? label[0].toUpperCase() + label.slice(1) : '—';
+  if (key === 'foot_strike_pattern' || key === 'running_style') return label ? label[0].toUpperCase() + label.slice(1) : '—';
   const d = METRIC_INFO[key]?.decimals ?? 1;
   if (!Number.isFinite(value)) return '—';
   return value.toFixed(d).replace('-', '−');

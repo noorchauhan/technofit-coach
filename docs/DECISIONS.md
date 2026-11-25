@@ -95,3 +95,16 @@ The reference bands are starting defaults, not clinical cut-offs. Have a physiot
 - **Lab and labelling tools** (`/lab`, `/lab/label`) work without an account and save nothing to the server. They use the default reference ranges unless a coach is signed in.
 - **Fonts** are OFL-1.1 (see LICENSES.md). They are named by the design brief, and OFL is a permissive font licence.
 - **Analysis length cap.** Only the first 20 s of a clip are analysed (the protocol asks for 8–15 s). `/lab` has a "seconds to analyse" field. A 70 s clip otherwise ran for over an hour on a machine without GPU inference.
+
+## Ochy techniques, no trained models (2026-11-25)
+
+The project owner asked for a system built from Ochy's published techniques and research, with no model training.
+
+- **No trained models.** The only neural network is Google's pretrained MediaPipe Pose Landmarker, used as published. The v2 1D-CNN/LSTM event detector in ML.md is dropped. Accuracy improves by recalibrating rule thresholds and offsets on labelled clips.
+- **Ochy's published event method** (white paper, May 2025) is implemented as `eventMethod: 'ochy'`: median filter then 4 Hz Butterworth; foot strike = peak downward pelvis velocity minus 15 ms (Milner & Paquette 2015), with the foot furthest forward at that moment; toe-off = peak knee extension after the stance flexion peak (Fellin 2010). It is selectable in `/lab` and recorded on the result.
+- **Default stays the Stridewise detector** (ML_RESEARCH §2.4), which uses the same two Ochy-cited heuristics as cross-checks. On the synthetic grid both get cadence within 0.25 spm. Contact-time MAE is 5–10 ms for the default against about 28 ms for the published method, which matches the 30 ms MAE Ochy reports. Revisit on labelled real clips with `pnpm compare`.
+- **Ochy report items added:** swing time (validated in Ochy's paper), back knee at landing (Ochy's "back leg angle"), head position (Ochy's "head angle"), running style (Bounce/Hop/Push/Stick/Sit, after van Oeveren 2021, the taxonomy Ochy uses), an overall form score with per-area scores, and knee/hip/elbow curves over the cycle with left and right overlaid.
+- **Running style** z-scores cadence against the pace-shifted cadence band and duty factor against a speed-matched reference (0.41 at 2.3 m/s falling to 0.36 at 3.3 m/s, sd 0.03). Push if both |z| < 0.5, otherwise the quadrant. ML_RESEARCH marks the exact boundaries as unverified, so it is descriptive only and never scored.
+- **Form score.** Ochy publishes no formula, so this one is ours. Per metric: within = 100, close = 100 down to 50 across one tolerance, outside = 50 down to 0 across two more. Weights are evidence weight × confidence factor. Areas: landing, legs, posture, rhythm and bounce, arms, hips and knees.
+- **Walking guard.** A running tool must not report on walking. If both feet are within 4 cm of the ground in more than 15% of frames, the clip is blocked. Synthetic walking reads 45%, running about 1%. A real phone clip of walking read only 4%, because of far-foot dropouts and 1.5 cm toe jitter, so this foot-height test is not enough on real video. A pelvis-phase test (in running the pelvis falls fastest at strike; in walking it is lowest at strike) is the planned follow-up, to be tuned on the Zenodo 19720803 phone keypoints (CC BY 4.0).
+- `ENGINE_VERSION` 1.1.0.

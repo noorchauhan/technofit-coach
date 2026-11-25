@@ -89,3 +89,33 @@ export function overall(checks: QualityCheck[]): QualityReport['overall'] {
   if (checks.some((c) => c.status === 'warn')) return 'fair';
   return 'good';
 }
+
+/**
+ * Running, not walking: walking has double support (both feet on the ground at once); running has flight.
+ * Share of frames with both feet's lowest points within 4 cm of their ground level. Above 15% reads as walking.
+ */
+export function runningCheck(sig: Signals): QualityCheck {
+  const gate = 0.04 / sig.mPerPx;
+  const low = (h: number, t: number) => {
+    const a = sig.evt[h].y,
+      b = sig.evt[t].y;
+    const v = a.map((y, i) => (Number.isFinite(y) && Number.isFinite(b[i]) ? Math.min(y, b[i]) : Number.isFinite(y) ? y : b[i]));
+    const fin = v.filter(Number.isFinite).sort((p, q) => p - q);
+    const g = fin.length ? fin[Math.floor(0.05 * (fin.length - 1))] : NaN;
+    return v.map((y) => y - g);
+  };
+  const L = low(KP.L_HEEL, KP.L_TOE),
+    R = low(KP.R_HEEL, KP.R_TOE);
+  let both = 0,
+    n = 0;
+  for (let i = 0; i < sig.n; i++) {
+    if (!Number.isFinite(L[i]) || !Number.isFinite(R[i])) continue;
+    n++;
+    if (L[i] < gate && R[i] < gate) both++;
+  }
+  const r = n ? both / n : 0;
+  const pct = Math.round(r * 100);
+  if (n > 20 && r > 0.15)
+    return { key: 'running', status: 'fail', value: pct, message: `Both feet were on the ground together in ${pct}% of frames, which looks like walking. Film the athlete running.` };
+  return { key: 'running', status: 'pass', value: pct, message: 'Running gait (flight phase seen).' };
+}

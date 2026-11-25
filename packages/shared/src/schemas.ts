@@ -153,6 +153,15 @@ export const gaitEvent = z.object({
 });
 export const keyframeLabel = z.enum(['foot_strike', 'midstance', 'toe_off']);
 export const keyframe = z.object({ label: keyframeLabel, frame: z.number().int(), tMs: z.number(), foot: z.enum(['L', 'R']) });
+export const formScoreSchema = z.object({
+  overall: z.number(),
+  areas: z.array(z.object({ key: z.string(), label: z.string(), score: z.number() })),
+});
+export type FormScoreT = z.infer<typeof formScoreSchema>;
+export const cycleCurve = z.object({ key: z.enum(['knee', 'hip', 'elbow']), L: z.array(z.number()).max(201), R: z.array(z.number()).max(201) });
+export type CycleCurve = z.infer<typeof cycleCurve>;
+export const eventMethod = z.enum(['stridewise', 'ochy']);
+
 export const analysisResult = z.object({
   engineVersion: z.string(),
   view,
@@ -164,6 +173,9 @@ export const analysisResult = z.object({
   quality: qualityReport,
   keyframes: z.array(keyframe).max(6),
   blocked: z.string().optional(),
+  score: formScoreSchema.optional(),
+  curves: z.array(cycleCurve).max(6).optional(),
+  eventMethod: eventMethod.optional(),
   scale: z
     .object({ mPerPx: z.number(), legPx: z.number(), groundSlopeDeg: z.number(), direction: z.union([z.literal(1), z.literal(-1)]) })
     .optional(),
@@ -255,6 +267,9 @@ export const analysisDetail = analysisSummary.extend({
   promptVersion: z.string().nullable(),
   insight: insightRecord.nullable(),
   drills: z.array(drill),
+  score: formScoreSchema.nullable().default(null),
+  curves: z.array(cycleCurve).default([]),
+  eventMethod: eventMethod.nullable().default(null),
 });
 export type AnalysisDetail = z.infer<typeof analysisDetail>;
 

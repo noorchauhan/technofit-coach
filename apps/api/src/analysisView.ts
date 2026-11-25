@@ -81,6 +81,9 @@ export async function toDetail(deps: Deps, a: AnalysisRow, athlete: AthleteRow, 
     promptVersion: a.promptVersion ?? null,
     insight: await latestInsight(deps, a.id),
     drills: await listDrills(deps, true),
+    score: extra.score ?? null,
+    curves: extra.curves ?? [],
+    eventMethod: extra.eventMethod ?? null,
   });
 }
 

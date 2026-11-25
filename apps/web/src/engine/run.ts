@@ -36,6 +36,7 @@ export type RunInput = {
   bands: Band[];
   model?: 'full' | 'lite';
   maxDurationS?: number;
+  eventMethod?: 'stridewise' | 'ochy';
   signal?: AbortSignal;
   onProgress?: (p: Progress) => void;
   onLive?: (f: LiveFrame) => void;
@@ -96,7 +97,7 @@ export async function runAnalysis(inp: RunInput): Promise<RunOutput> {
   if (inp.source.kind === 'keypoints') {
     progress({ phase: 'measuring', message: 'Reading keypoints' });
     const { frames, width, height } = decodeKeypoints(inp.source.file);
-    const result = analyse(frames, { heightCm: inp.heightCm, speedKmh: inp.speedKmh }, inp.bands, { view: inp.view, surface: inp.surface });
+    const result = analyse(frames, { heightCm: inp.heightCm, speedKmh: inp.speedKmh }, inp.bands, { view: inp.view, surface: inp.surface, eventMethod: inp.eventMethod });
     const keyframes = renderSkeletonStills(result, frames, width, height, inp.view);
     progress({ phase: 'done', message: 'Done', frame: frames.length, total: frames.length });
     return { result, keypoints: inp.source.file, frames, keyframes, width, height };
@@ -167,6 +168,7 @@ export async function runAnalysis(inp: RunInput): Promise<RunOutput> {
     view: inp.view,
     surface: inp.surface,
     multiPersonFrames: multiFrames,
+    eventMethod: inp.eventMethod,
   });
 
   progress({ phase: 'stills', message: 'Saving key moments', frame: frames.length, total: frames.length });

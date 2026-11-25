@@ -4,7 +4,7 @@ import { api, errorMessage } from '../../api/client';
 import { ErrorState, Field, Loading, Notice, SelectField, TextAreaField } from '../../components/ui';
 import { useAsync, useDocumentTitle } from '../../lib/useAsync';
 
-const TARGETS = Object.keys(METRIC_INFO).filter((k) => !['speed', 'step_length', 'foot_strike_pattern', 'foot_strike_angle', 'flight_time', 'overstride_distance', 'heel_kick'].includes(k));
+const TARGETS = Object.keys(METRIC_INFO).filter((k) => !['speed', 'step_length', 'foot_strike_pattern', 'foot_strike_angle', 'flight_time', 'overstride_distance', 'heel_kick', 'running_style', 'swing_time', 'rear_knee_flexion_strike', 'head_angle'].includes(k));
 type Form = { title: string; description: string; targets: string[]; level: Drill['level']; videoUrl: string; active: boolean };
 const EMPTY: Form = { title: '', description: '', targets: [], level: 'all', videoUrl: '', active: true };
 

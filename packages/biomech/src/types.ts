@@ -37,6 +37,9 @@ export type AnalysisResult = {
   quality: QualityReport;
   keyframes: Keyframe[];
   blocked?: string; // set when a blocking quality gate failed; metrics are then empty
+  score?: { overall: number; areas: { key: string; label: string; score: number }[] };
+  curves?: { key: 'knee' | 'hip' | 'elbow'; L: number[]; R: number[] }[];
+  eventMethod?: 'stridewise' | 'ochy';
   scale?: { mPerPx: number; legPx: number; groundSlopeDeg: number; direction: 1 | -1 };
 };
 
@@ -66,4 +69,6 @@ export type AnalyseOptions = {
   cutoffAngleHz?: number;
   cutoffEventHz?: number;
   multiPersonFrames?: number; // number of frames where the pose model saw more than one person
+  /** side-view event method: 'stridewise' (default, ML_RESEARCH §2.4) or 'ochy' (Ochy white paper: Milner & Paquette + Fellin) */
+  eventMethod?: 'stridewise' | 'ochy';
 };

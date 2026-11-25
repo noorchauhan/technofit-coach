@@ -24,6 +24,7 @@ export default function LabPage() {
   const [height, setHeight] = useState('175');
   const [speed, setSpeed] = useState('10');
   const [seconds, setSeconds] = useState('15');
+  const [method, setMethod] = useState<'stridewise' | 'ochy'>('stridewise');
   const [view, setView] = useState<'side' | 'back'>('side');
   const [surface, setSurface] = useState<'treadmill' | 'overground'>('treadmill');
   const [model, setModel] = useState<'full' | 'lite'>('full');
@@ -56,6 +57,7 @@ export default function LabPage() {
         bands,
         model,
         maxDurationS: Number(seconds) || undefined,
+        eventMethod: method,
         signal: ctrl.signal,
         onProgress: setProgress,
         onLive: setLive,
@@ -95,6 +97,15 @@ export default function LabPage() {
             <Segmented label="View" value={view} onChange={setView} options={[{ value: 'side', label: 'Side' }, { value: 'back', label: 'Back' }]} />
             <Segmented label="Surface" value={surface} onChange={setSurface} options={[{ value: 'treadmill', label: 'Treadmill' }, { value: 'overground', label: 'Overground' }]} />
             <Segmented label="Pose model" value={model} onChange={setModel} options={[{ value: 'full', label: 'Full' }, { value: 'lite', label: 'Lite' }]} />
+            <Segmented
+              label="Event method"
+              value={method}
+              onChange={setMethod}
+              options={[
+                { value: 'stridewise', label: 'Stridewise (default)' },
+                { value: 'ochy', label: 'Ochy published' },
+              ]}
+            />
           </div>
           <div className="row">
             <button type="button" className="btn btn-primary" disabled={running} onClick={() => vid.current?.click()}>

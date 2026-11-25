@@ -74,6 +74,8 @@ export function sideMetrics(ctx: SideContext): RawMetric[] {
     push(summarise('ground_contact_time', 'ms', steps.map((s) => ({ foot: s.foot, v: s.toMs - s.fsMs })), 0));
     const flight: PerStep[] = pairs.map(([a, b]) => ({ foot: a.foot, v: Math.max(0, b.fsMs - a.toMs) }));
     push(summarise('flight_time', 'ms', flight, 0));
+    // swing time: toe-off to the next strike of the same foot (Ochy validates this, not flight time)
+    push(summarise('swing_time', 'ms', strides.map(([a, b]) => ({ foot: a.foot, v: b.fsMs - a.toMs })), 0));
     const duty: PerStep[] = strides.map(([a, b]) => ({ foot: a.foot, v: ((a.toMs - a.fsMs) / (b.fsMs - a.fsMs)) * 100 }));
     push(summarise('duty_factor', '%', duty, 1));
   }
@@ -146,6 +148,31 @@ export function sideMetrics(ctx: SideContext): RawMetric[] {
       1,
     ),
   );
+
+  // Ochy's "back knee" item: knee flexion of the trailing (opposite) leg at foot strike
+  push(
+    summarise(
+      'rear_knee_flexion_strike',
+      'deg',
+      steps.map((s) => ({ foot: s.foot, v: kneeAt(s.foot === 'L' ? 'R' : 'L', s.fsIdx) })),
+      1,
+    ),
+  );
+
+  // Ochy's "head position": ear-to-nose line against horizontal, averaged over the stride; positive = chin down
+  {
+    const head: PerStep[] = strides.map(([a, b]) => {
+      const vals: number[] = [];
+      for (let i = Math.ceil(a.fsIdx); i <= Math.floor(b.fsIdx); i++) {
+        const ear = Number.isFinite(A[7].y[i]) ? P(A[7], i) : P(A[8], i);
+        const nose = P(A[KP.NOSE], i);
+        if (Number.isFinite(ear.x + ear.y + nose.x + nose.y) && Math.abs(nose.x - ear.x) > 1)
+          vals.push((Math.atan2(ear.y - nose.y, Math.abs(nose.x - ear.x)) * 180) / Math.PI);
+      }
+      return { foot: a.foot, v: mean(vals) };
+    });
+    push(summarise('head_angle', 'deg', head, 1));
+  }
 
   // at toe-off
   push(

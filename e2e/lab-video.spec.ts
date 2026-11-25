@@ -9,6 +9,8 @@ import { writeFileSync, mkdirSync } from 'node:fs';
 const clip = process.env.LAB_CLIP;
 test.skip(!clip, 'set LAB_CLIP to a video file');
 test.setTimeout(15 * 60_000);
+// H.264 needs a browser with proprietary codecs: LAB_CHANNEL=msedge (or chrome).
+if (process.env.LAB_CHANNEL) test.use({ channel: process.env.LAB_CHANNEL });
 
 test('lab analyses a real clip end to end', async ({ page }) => {
   const logs: string[] = [];
@@ -21,6 +23,13 @@ test('lab analyses a real clip end to end', async ({ page }) => {
   const summary = await page.locator('main .card').filter({ hasText: 'Result' }).locator('p.mono').first().innerText();
   const rows = await page.locator('main table').first().locator('tbody tr').allInnerTexts();
   mkdirSync('test-results', { recursive: true });
-  writeFileSync('test-results/lab-video.json', JSON.stringify({ summary, rows, logs: logs.slice(-40) }, null, 1));
+  // keep the keypoints for pnpm compare
+  const dl = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download keypoints' }).click();
+  await (await dl).saveAs((process.env.LAB_OUT ?? 'test-results/lab-video.json').replace(/\.json$/, '.keypoints.json'));
+  const out = process.env.LAB_OUT ?? 'test-results/lab-video.json';
+  const events = await page.locator('main table').nth(1).locator('tbody tr').allInnerTexts();
+  writeFileSync(out.replace(/\.json$/, '.events.json'), JSON.stringify(events));
+  writeFileSync(out, JSON.stringify({ summary, rows, logs: logs.slice(-40) }, null, 1));
   expect(logs.filter((l) => l.startsWith('pageerror'))).toEqual([]);
 });

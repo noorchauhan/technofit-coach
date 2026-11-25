@@ -16,7 +16,8 @@
     "seed": "pnpm --filter @stridewise/api seed",
     "fetch:models": "node scripts/fetch-models.mjs",
     "e2e": "playwright test",
-    "compare": "tsx packages/biomech/scripts/compare.ts"
+    "compare": "tsx packages/biomech/scripts/compare.ts",
+    "dev:nowatch": "concurrently -n api,web -c green,cyan \"pnpm --filter @stridewise/api start\" \"pnpm --filter @stridewise/web dev\""
   },
   "devDependencies": {
     "@eslint/js": "^10",

@@ -6,14 +6,18 @@
  */
 import type { Frame } from './keypoints';
 import { normalise, type Signals } from './normalise';
-import { detectBackEvents, detectSideEvents, type Step } from './events';
+import { detectBackEvents, detectSideEvents, detectSideEventsOchy, type Step } from './events';
 import { sideMetrics, midstanceIdx } from './metrics/side';
 import { backMetrics } from './metrics/back';
 import { symmetryPct, type RawMetric } from './metrics/common';
 import { judge, priorityScore } from './bands';
 import { metricConfidence } from './confidence';
 import { EVIDENCE_WEIGHT, metricDef } from './catalog';
+import { classifyStyle } from './style';
+import { formScore } from './score';
+import { cycleCurves } from './metrics/curves';
 import {
+  runningCheck,
   cameraAngleCheck,
   feetCheck,
   frameRateCheck,
@@ -43,7 +47,7 @@ export * from './bands';
 export { ENGINE_VERSION } from './version';
 export { normalise } from './normalise';
 export type { Signals, Track } from './normalise';
-export { detectSideEvents, detectBackEvents, DEFAULT_EVENT_CONFIG } from './events';
+export { detectSideEvents, detectSideEventsOchy, detectBackEvents, DEFAULT_EVENT_CONFIG, OCHY_CONFIG } from './events';
 export type { Step, EventConfig } from './events';
 export { synthGait, synthBackGait } from './synth/gait';
 export type { SynthOptions, SynthResult, SynthTruth } from './synth/gait';
@@ -95,13 +99,15 @@ export function analyse(frames: Frame[], athlete: AthleteInput, bands: Band[], o
 
   let steps: Step[];
   try {
-    steps = (view === 'side' ? detectSideEvents(sig) : detectBackEvents(sig)).steps;
+    steps = (view === 'back' ? detectBackEvents(sig) : options.eventMethod === 'ochy' ? detectSideEventsOchy(sig) : detectSideEvents(sig)).steps;
   } catch {
     steps = [];
   }
   const strideCount = Math.floor(steps.length / 2);
   const sc = strideCheck(strideCount);
-  const checks = [fr, pc, feet, cam, shake, sc, multi];
+  const run = feet.status !== 'fail' ? runningCheck(sig) : null;
+  const checks = [fr, pc, feet, cam, shake, sc, multi, ...(run ? [run] : [])];
+  if (run?.status === 'fail') return { ...emptyResult(view, fps, checks, run.message), strideCount };
   if (sc.status === 'fail') return { ...emptyResult(view, fps, checks, sc.message), strideCount };
 
   const raw: RawMetric[] =
@@ -110,6 +116,21 @@ export function analyse(frames: Frame[], athlete: AthleteInput, bands: Band[], o
       : backMetrics(sig, steps);
 
   const speedKmh = raw.find((m) => m.key === 'speed')?.value ?? athlete.speedKmh;
+  // running style (Ochy's five classes): a classification of finished measurements
+  const cad = raw.find((m) => m.key === 'cadence'),
+    duty = raw.find((m) => m.key === 'duty_factor');
+  if (view === 'side' && cad && duty) {
+    const st = classifyStyle(cad.value, duty.value, speedKmh, bands.find((b) => b.metric_key === 'cadence' && b.view === 'side'));
+    if (st)
+      raw.push({
+        key: 'running_style',
+        unit: 'class',
+        value: ['hop', 'sit', 'push', 'bounce', 'stick'].indexOf(st.style),
+        label: st.style,
+        perStride: [],
+        extra: { z_cadence: st.zCadence, z_duty_factor: st.zDuty },
+      });
+  }
   const meanEventQuality = steps.reduce((a, s) => a + s.quality, 0) / Math.max(1, steps.length);
   const confInputs = {
     fps,
@@ -120,6 +141,7 @@ export function analyse(frames: Frame[], athlete: AthleteInput, bands: Band[], o
   };
 
   const scored: { key: string; score: number }[] = [];
+  const scoreItems: { key: string; distance: number; weight: number; confidence: MetricResult['confidence'] }[] = [];
   const metrics: MetricResult[] = raw.map((m) => {
     const def = metricDef(m.key, view);
     const confidence = def ? metricConfidence(def, confInputs) : 'medium';
@@ -132,8 +154,9 @@ export function analyse(frames: Frame[], athlete: AthleteInput, bands: Band[], o
       res.state = j.state;
       res.band = j.band;
       if (j.direction) res.direction = j.direction;
+      const w = band.evidence_weight || EVIDENCE_WEIGHT[m.key] || def?.evidenceWeight || 1;
+      scoreItems.push({ key: m.key, distance: j.distance, weight: w, confidence });
       if (j.distance > 0) {
-        const w = band.evidence_weight || EVIDENCE_WEIGHT[m.key] || def?.evidenceWeight || 1;
         scored.push({ key: m.key, score: priorityScore(j.distance, w, confidence) });
       }
     }
@@ -166,6 +189,9 @@ export function analyse(frames: Frame[], athlete: AthleteInput, bands: Band[], o
     priorities,
     quality: { overall: overall(overallChecks), checks },
     keyframes,
+    score: formScore(scoreItems),
+    curves: view === 'side' ? cycleCurves(sig, steps) : undefined,
+    eventMethod: view === 'side' ? (options.eventMethod ?? 'stridewise') : undefined,
     scale: { mPerPx: sig.mPerPx, legPx: sig.legPx, groundSlopeDeg: sig.groundSlopeDeg, direction: sig.dir },
   };
 }
@@ -189,3 +215,9 @@ export { DEFAULT_BANDS } from './defaultBands';
 export { encodeKeypoints, decodeKeypoints } from './keypointsFile';
 export type { KeypointsFile } from './keypointsFile';
 export * from './validation';
+export { classifyStyle, STYLE_TEXT, dutyFactorReference } from './style';
+export type { RunningStyle } from './style';
+export { formScore, metricScore, AREA_LABEL, METRIC_AREA } from './score';
+export type { FormScore } from './score';
+export { cycleCurves, CURVE_POINTS } from './metrics/curves';
+export type { Curve } from './metrics/curves';

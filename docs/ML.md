@@ -40,7 +40,7 @@ Signals per foot: `footY = max(heel.y, toe.y)` (lowest point, y down), its veloc
 - Validity: 100 ms < contact < 500 ms; left and right alternate; stride time within +-25% of the clip median.
 - Side-view left/right: the model labels sides, but swaps occur in profile. Enforce alternation and continuity of the foot track; if labels flip, re-assign by trajectory continuity.
 
-v2 (after ~200 labelled clips): a small 1D-CNN/LSTM over foot keypoint windows that outputs per-frame strike/toe-off probability. Keep the same output interface.
+No learned event model (project owner's decision, 2026-11-25): events stay rule-based, using Ochy's published techniques and the research they cite. Improve accuracy by recalibrating thresholds and offsets on labelled clips (`/lab/label`, `pnpm compare`), not by training. See DECISIONS.md.
 
 ## Side-view metrics
 

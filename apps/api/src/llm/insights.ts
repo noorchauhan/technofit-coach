@@ -14,6 +14,9 @@ import {
   qualityReport,
   ruleBasedInsight,
   INSIGHT_JSON_SCHEMA,
+  formScoreSchema,
+  cycleCurve,
+  eventMethod,
   type InsightInput,
   type InsightRecord,
 } from '@stridewise/shared';
@@ -34,6 +37,9 @@ export const resultExtra = z.object({
   priorities: z.array(z.string()).default([]),
   blocked: z.string().optional(),
   scale: z.any().optional(),
+  score: formScoreSchema.optional(),
+  curves: z.array(cycleCurve).optional(),
+  eventMethod: eventMethod.optional(),
 });
 
 export function recordFromRow(r: InsightRow, cached: boolean): InsightRecord {

@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { METRIC_INFO, STATE_WORD, formatValue, metricName, type MetricResultT, type AnalysisSummary } from '@stridewise/shared';
 import { StateMark } from './ui';
+import { STYLE_TEXT, type RunningStyle } from '@stridewise/biomech';
 import { fmtShortDate } from '../lib/useAsync';
 
 /** Scale domain padded around the band and the value. */
@@ -58,7 +59,7 @@ export function MetricValue({ m, big = true }: { m: Pick<MetricResultT, 'key' | 
   return (
     <div>
       <span className={big ? 'num' : 'mono'}>{formatValue(m.key, m.value, m.label)}</span>{' '}
-      {info?.unitLabel && m.key !== 'foot_strike_pattern' && <span className="unit">{info.unitLabel}</span>}
+      {info?.unitLabel && <span className="unit">{info.unitLabel}</span>}
     </div>
   );
 }
@@ -75,6 +76,8 @@ export function MetricCard({ m, href }: { m: MetricResultT; href?: string }) {
         <span className="small">
           {m.extra ? `Rearfoot ${m.extra.rearfoot_pct ?? 0}% · midfoot ${m.extra.midfoot_pct ?? 0}% · forefoot ${m.extra.forefoot_pct ?? 0}% of strides` : ''}
         </span>
+      ) : m.key === 'running_style' ? (
+        <span className="small">{STYLE_TEXT[m.label as RunningStyle] ?? ''} Descriptive, not a score.</span>
       ) : (
         <>
           <StateMark state={m.state} direction={m.direction} />

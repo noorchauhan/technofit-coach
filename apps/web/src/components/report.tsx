@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { METRIC_INFO, formatValue, metricName, type AnalysisDetail, type InsightRecord, type KeypointsFileT, type Drill } from '@stridewise/shared';
 import { api, errorMessage } from '../api/client';
 import { MetricCard, SymmetryCard } from './metrics';
+import { CycleCurvesCard, FormScoreCard } from './insights';
 import { SkeletonStage } from './SkeletonStage';
 import { Loading, QualityBadge } from './ui';
 import { fmtDate } from '../lib/useAsync';
@@ -12,7 +13,7 @@ const ORDER: Record<string, number> = {};
 [
   'overstride_shank_angle', 'vertical_oscillation', 'cadence', 'ground_contact_time', 'knee_flexion_contact', 'knee_flexion_stance_peak',
   'trunk_lean', 'hip_extension_toeoff', 'foot_strike_pattern', 'foot_strike_angle', 'duty_factor', 'flight_time', 'overstride_distance',
-  'heel_kick', 'arm_carriage', 'speed', 'step_length', 'pelvic_drop', 'knee_alignment', 'step_width', 'lateral_trunk_lean',
+  'running_style', 'swing_time', 'heel_kick', 'rear_knee_flexion_strike', 'head_angle', 'arm_carriage', 'speed', 'step_length', 'pelvic_drop', 'knee_alignment', 'step_width', 'lateral_trunk_lean',
 ].forEach((k, i) => (ORDER[k] = i));
 
 export function sortMetrics(d: Pick<Detailish, 'metrics' | 'priorities'>) {
@@ -236,6 +237,12 @@ export function ReportBody({
           </ul>
         </section>
       )}
+      {(d.score || d.curves.length > 0) && (
+        <section className="split split-even" aria-label="Form score and joint curves">
+          {d.score && <FormScoreCard score={d.score} />}
+          {d.curves.length > 0 && <CycleCurvesCard curves={d.curves} />}
+        </section>
+      )}
       <section className="stack" aria-labelledby="m-h">
         <h2 id="m-h" className="title">
           Measurements
@@ -254,6 +261,7 @@ export function ReportBody({
       <DrillsSection drills={drills} />
       <p className="small">
         Measured with engine {d.engineVersion}
+        {d.eventMethod === 'ochy' ? ' using the published Ochy event method' : ''}
         {d.promptVersion ? `, notes prompt ${d.promptVersion}` : ''}. A coaching aid from one camera, not a medical assessment.
       </p>
     </>

@@ -39,6 +39,10 @@ export const METRICS: MetricDef[] = [
   { key: 'vertical_oscillation', view: 'side', unit: 'cm', kind: 'spatial', keypoints: [KP.L_HIP, KP.R_HIP], startConfidence: 'high', evidenceWeight: 3, decimals: 1 },
   { key: 'heel_kick', view: 'side', unit: 'deg', kind: 'angle', keypoints: [...LEGS], startConfidence: 'high', evidenceWeight: 1, decimals: 0 },
   { key: 'arm_carriage', view: 'side', unit: 'deg', kind: 'angle', keypoints: [...ARMS], startConfidence: 'medium', evidenceWeight: 1, decimals: 0 },
+  { key: 'swing_time', view: 'side', unit: 'ms', kind: 'timing', keypoints: [...LEGS, ...FEET], startConfidence: 'high', evidenceWeight: 1, footBased: true, decimals: 0 },
+  { key: 'rear_knee_flexion_strike', view: 'side', unit: 'deg', kind: 'angle', keypoints: [...LEGS], startConfidence: 'medium', evidenceWeight: 1, decimals: 0 },
+  { key: 'head_angle', view: 'side', unit: 'deg', kind: 'angle', keypoints: [KP.NOSE, 7, 8], startConfidence: 'medium', evidenceWeight: 1, decimals: 1 },
+  { key: 'running_style', view: 'side', unit: 'class', kind: 'timing', keypoints: [...LEGS, ...FEET], startConfidence: 'medium', evidenceWeight: 1, decimals: 0 },
   { key: 'speed', view: 'side', unit: 'km/h', kind: 'spatial', keypoints: [KP.L_HIP, KP.R_HIP], startConfidence: 'medium', evidenceWeight: 1, decimals: 1 },
   { key: 'step_length', view: 'side', unit: 'm', kind: 'spatial', keypoints: [KP.L_HIP, KP.R_HIP, ...FEET], startConfidence: 'medium', evidenceWeight: 1, decimals: 2 },
   // back view

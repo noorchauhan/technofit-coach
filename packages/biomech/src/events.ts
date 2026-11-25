@@ -416,3 +416,109 @@ export function validate(raw: Step[], cfg: EventConfig = DEFAULT_EVENT_CONFIG): 
     return okA || okB;
   });
 }
+
+/** Running median (odd window), NaN-aware. */
+function medianFilter(x: number[], win = 5): number[] {
+  const h = win >> 1;
+  return x.map((v, i) => {
+    if (!Number.isFinite(v)) return v;
+    const w: number[] = [];
+    for (let j = Math.max(0, i - h); j <= Math.min(x.length - 1, i + h); j++) if (Number.isFinite(x[j])) w.push(x[j]);
+    return median(w);
+  });
+}
+
+export const OCHY_CONFIG = {
+  cutoffHz: 4, // Ochy white paper: median filter, then low-pass Butterworth at 4 Hz
+  pelvisOffsetS: 0.015, // Milner & Paquette 2015: pelvis event lags contact by about 3 frames at 200 Hz
+};
+
+/**
+ * Ochy's published event method (white paper, May 2025), reproduced from ML_RESEARCH §1.2 and §2.1:
+ *   filter   median filter then 4 Hz Butterworth on the keypoint coordinates
+ *   strike   Milner & Paquette 2015: time of peak downward vertical velocity of the pelvis, minus a 15 ms offset
+ *            (strike-pattern independent); the foot is the one furthest forward at that moment
+ *   toe-off  Fellin et al. 2010: peak knee extension (first knee-flexion minimum after the stance flexion peak)
+ * No learned model. Kept alongside the default detector so the two can be compared on the same data.
+ */
+export function detectSideEventsOchy(sig: Signals, cfg: EventConfig = DEFAULT_EVENT_CONFIG): { steps: Step[]; strideS: number } {
+  const { fs } = sig;
+  const fc = Math.min(OCHY_CONFIG.cutoffHz, fs / 5);
+  const f = (x: number[]) => lowpassNaN4(medianFilter(x, 5), fs, fc);
+  const R = sig.raw;
+  const hipY = f(R[KP.L_HIP].y.map((v, i) => (v + R[KP.R_HIP].y[i]) / 2));
+  const hipX = f(R[KP.L_HIP].x.map((v, i) => (v + R[KP.R_HIP].x[i]) / 2));
+  const hipVy = derivative(hipY, sig.t);
+  const ankleX = { L: f(R[KP.L_ANKLE].x), R: f(R[KP.R_ANKLE].x) };
+  const knee = (side: Side) => {
+    const L = leg(side);
+    const [hx, hy, kx, ky, ax, ay] = [R[L.hip].x, R[L.hip].y, R[L.knee].x, R[L.knee].y, R[L.ankle].x, R[L.ankle].y].map(f);
+    return hx.map((_, i) => kneeFlexion({ x: hx[i], y: hy[i] }, { x: kx[i], y: ky[i] }, { x: ax[i], y: ay[i] }));
+  };
+  const kneeFlex = { L: knee('L'), R: knee('R') };
+  // step period from the pelvis bounce (two bounces per stride)
+  const T = stridePeriod(hipY, fs, 0.45, 1.2);
+  const stepT = Number.isFinite(T) ? T / 2 : NaN;
+  const halfStrideT = stridePeriod(hipY, fs, 0.2, 0.6);
+  const step = Number.isFinite(halfStrideT) ? halfStrideT : stepT;
+  if (!Number.isFinite(step)) return { steps: [], strideS: NaN };
+  // one pelvis downward-velocity peak per step
+  const negV = hipVy.map((v) => -v);
+  const peaks = localMaxima(negV, Math.round(0.35 * step * fs)).filter((i) => negV[i] > 0);
+  const raw: Step[] = [];
+  for (const p of peaks) {
+    if (p < 2 || p > sig.n - 3) continue;
+    const fsIdx = parabolic(hipVy, p) - OCHY_CONFIG.pelvisOffsetS * fs; // published offset only
+    const i = Math.round(fsIdx);
+    const relL = ankleX.L[i] - hipX[i],
+      relR = ankleX.R[i] - hipX[i];
+    if (!Number.isFinite(relL) || !Number.isFinite(relR)) continue;
+    const side: Side = relL > relR ? 'L' : 'R';
+    const kf = kneeFlex[side];
+    const iPk = argMaxRange(kf, i, Math.round(i + 0.6 * step * fs));
+    if (iPk < 0) continue;
+    let iExt = -1;
+    for (let j = iPk + 1; j < Math.min(sig.n - 1, Math.round(i + 1.2 * step * fs)); j++)
+      if (kf[j] <= kf[j - 1] && kf[j] < kf[j + 1]) {
+        iExt = j;
+        break;
+      }
+    if (iExt < 0) continue;
+    const toIdx = parabolicMin(kf, iExt);
+    raw.push({ foot: side, fsIdx, toIdx, fsMs: idxToMs(sig, fsIdx), toMs: idxToMs(sig, toIdx), quality: 0.8 });
+  }
+  return { steps: validate(raw, cfg), strideS: 2 * step };
+}
+
+function lowpassNaN4(x: number[], fs: number, fc: number) {
+  // same zero-lag Butterworth as the rest of the engine, NaN runs left alone
+  const out = x.slice();
+  let i = 0;
+  while (i < x.length) {
+    if (!Number.isFinite(x[i])) {
+      i++;
+      continue;
+    }
+    let j = i;
+    while (j < x.length && Number.isFinite(x[j])) j++;
+    const seg = lowpass(x.slice(i, j), fs, fc);
+    for (let k = 0; k < seg.length; k++) out[i + k] = seg[k];
+    i = j;
+  }
+  return out;
+}
+
+function argMaxRange(x: number[], a: number, b: number) {
+  let best = -Infinity,
+    bi = -1;
+  for (let i = Math.max(0, a); i <= Math.min(x.length - 1, b); i++)
+    if (Number.isFinite(x[i]) && x[i] > best) {
+      best = x[i];
+      bi = i;
+    }
+  return bi;
+}
+
+function parabolicMin(x: number[], i: number) {
+  return parabolic(x.map((v) => -v), i);
+}
