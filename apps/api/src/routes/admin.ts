@@ -7,6 +7,9 @@ import {
   createDrillBody,
   patchDrillBody,
   settings as settingsSchema,
+  llmProvider as llmProviderSchema,
+  putApiKeyBody,
+  testApiKeyBody,
 } from '@stridewise/shared';
 import type { AppEnv } from '../context';
 import { users, referenceBands, drills } from '../db/schema';
@@ -15,7 +18,7 @@ import { hashPassword, oneTimePassword } from '../auth/password';
 import { deleteUserSessions, toUser } from '../auth/sessions';
 import { requireUser } from '../auth/middleware';
 import { audit } from '../audit';
-import { bandToRow, listBands, listDrills, drillFromRow, getSettings, putSettings, keyPresence } from '../repo';
+import { bandToRow, listBands, listDrills, drillFromRow, getSettings, putSettings, settingsResponse, setApiKey, removeApiKey, resolveApiKey } from '../repo';
 
 export const admin = new Hono<AppEnv>();
 admin.use('*', requireUser('admin'));
@@ -144,15 +147,47 @@ admin.patch('/drills/:id', async (c) => {
 });
 
 // ---------- settings ----------
-admin.get('/settings', async (c) => {
-  const deps = c.get('deps');
-  return c.json({ ...(await getSettings(deps)), keys: keyPresence(deps) });
-});
+admin.get('/settings', async (c) => c.json(await settingsResponse(c.get('deps'))));
 
 admin.put('/settings', async (c) => {
   const deps = c.get('deps');
   const b = await body(c, settingsSchema);
   await putSettings(deps, b);
   await audit(c, 'settings_update', { type: 'settings', id: 'llm' });
-  return c.json({ ...(await getSettings(deps)), keys: keyPresence(deps) });
+  return c.json(await settingsResponse(deps));
+});
+
+// API keys entered in the UI: write-only (never returned), encrypted at rest, audited without the value.
+const providerParam = (v: string) => {
+  const r = llmProviderSchema.safeParse(v);
+  if (!r.success) throw new HttpError(404, 'Unknown provider');
+  return r.data;
+};
+
+admin.put('/settings/keys/:provider', async (c) => {
+  const deps = c.get('deps');
+  const p = providerParam(c.req.param('provider'));
+  const b = await body(c, putApiKeyBody);
+  await setApiKey(deps, p, b.apiKey, c.get('user').id);
+  await audit(c, 'settings_key_set', { type: 'api_key', id: p });
+  return c.json(await settingsResponse(deps));
+});
+
+admin.delete('/settings/keys/:provider', async (c) => {
+  const deps = c.get('deps');
+  const p = providerParam(c.req.param('provider'));
+  await removeApiKey(deps, p);
+  await audit(c, 'settings_key_removed', { type: 'api_key', id: p });
+  return c.json(await settingsResponse(deps));
+});
+
+/** Check a pasted key (before saving) or the key in use, with a free lookup. */
+admin.post('/settings/keys/:provider/test', async (c) => {
+  const deps = c.get('deps');
+  const p = providerParam(c.req.param('provider'));
+  const b = await body(c, testApiKeyBody);
+  const key = b.apiKey || (await resolveApiKey(deps, p));
+  if (!key) return c.json({ ok: false, message: 'No key to test. Paste one first.' });
+  const s = await getSettings(deps);
+  return c.json(await deps.testApiKey(p, key, s.llmProvider === p ? s.llmModel : ''));
 });

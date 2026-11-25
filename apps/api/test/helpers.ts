@@ -21,7 +21,7 @@ export async function makeTestApp(envOverrides: Record<string, string> = {}) {
   const h = openDb(':memory:');
   migrate(h.sqlite);
   const filesDir = mkdtempSync(join(tmpdir(), 'stridewise-test-'));
-  const env = readEnv({ NODE_ENV: 'test', ...envOverrides });
+  const env = readEnv({ NODE_ENV: 'test', SETTINGS_SECRET: 'test-settings-secret-0123456789', ...envOverrides });
   const clock = { now: Date.now() };
   const mock: { provider: InsightProvider | null } = { provider: null };
   const deps: Deps = createDeps({

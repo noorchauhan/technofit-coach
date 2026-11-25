@@ -1,5 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { ANTHROPIC_DEFAULT_MODEL, ANTHROPIC_MODELS, type Settings } from '@stridewise/shared';
+import { ANTHROPIC_DEFAULT_MODEL, ANTHROPIC_MODELS, type Settings, type KeyStatus } from '@stridewise/shared';
+import type { z } from 'zod';
+import type { settingsResponse } from '@stridewise/shared';
 import { api, errorMessage } from '../../api/client';
 import { ErrorState, Field, Loading, Notice, Segmented, SelectField } from '../../components/ui';
 import { useAsync, useDocumentTitle } from '../../lib/useAsync';
@@ -52,6 +54,120 @@ function ClaudeModelPicker({ value, onChange }: { value: string; onChange: (v: s
   );
 }
 
+type SettingsResponse = z.infer<typeof settingsResponse>;
+
+/**
+ * API key for the selected provider. Write-only: the server never sends a key back, only whether one is set,
+ * where it comes from (saved here, or the server .env) and its last 4 characters.
+ */
+function ApiKeyCard({
+  provider,
+  status,
+  onChanged,
+}: {
+  provider: Settings['llmProvider'];
+  status: KeyStatus;
+  onChanged: (r: SettingsResponse) => void;
+}) {
+  const [key, setKey] = useState('');
+  const [busy, setBusy] = useState<null | 'save' | 'test' | 'remove'>(null);
+  const [msg, setMsg] = useState<{ kind: 'info' | 'warn' | 'error'; text: string } | null>(null);
+  const [confirmRemove, setConfirmRemove] = useState(false);
+  const label = PROVIDER_LABEL[provider];
+
+  useEffect(() => {
+    setKey('');
+    setMsg(null);
+    setConfirmRemove(false);
+  }, [provider]);
+
+  const run = async (kind: 'save' | 'test' | 'remove') => {
+    setBusy(kind);
+    setMsg(null);
+    try {
+      if (kind === 'save') {
+        const r = await api.putApiKey(provider, key.trim());
+        onChanged(r);
+        setKey('');
+        setMsg({ kind: 'info', text: `${label} key saved. Coaching notes will use it from the next report.` });
+      } else if (kind === 'test') {
+        const r = await api.testApiKey(provider, key.trim() || undefined);
+        setMsg({ kind: r.ok ? 'info' : 'warn', text: r.message });
+      } else {
+        const r = await api.removeApiKey(provider);
+        onChanged(r);
+        setConfirmRemove(false);
+        setMsg({ kind: 'info', text: r.keyInfo[provider].source === 'env' ? 'Saved key removed. The key from the server .env is used now.' : 'Saved key removed.' });
+      }
+    } catch (e) {
+      setMsg({ kind: 'error', text: errorMessage(e) });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const statusText = status.source === 'app'
+    ? `Key saved in the app, ending ••••${status.last4}`
+    : status.source === 'env'
+      ? `Key from the server .env (${KEY_ENV[provider]}), ending ••••${status.last4}`
+      : 'No key yet. Coaching notes use the rule-based text until one is added.';
+
+  return (
+    <section className="card card-gap" aria-labelledby="key-h">
+      <h2 id="key-h" className="heading">
+        {label} API key
+      </h2>
+      <p className="state">
+        <span className={`dot ${status.set ? 'dot-within' : 'dot-close'}`} aria-hidden="true" />
+        {statusText}
+      </p>
+      <form
+        className="stack"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (key.trim()) run('save');
+        }}
+      >
+        <Field
+          label={status.set ? 'Replace with a new key' : 'Paste API key'}
+          type="password"
+          value={key}
+          onChange={(e) => setKey(e.target.value)}
+          autoComplete="off"
+          spellCheck={false}
+          placeholder={provider === 'anthropic' ? 'sk-ant-…' : provider === 'openrouter' ? 'sk-or-…' : 'AIza…'}
+          hint="Stored encrypted on the server and never shown again. A key saved here is used instead of the one in .env."
+        />
+        <div className="row">
+          <button type="submit" className="btn btn-primary" disabled={!key.trim() || busy !== null}>
+            {busy === 'save' ? 'Saving…' : 'Save key'}
+          </button>
+          <button type="button" className="btn" disabled={busy !== null || (!key.trim() && !status.set)} onClick={() => run('test')}>
+            {busy === 'test' ? 'Testing…' : key.trim() ? 'Test this key' : 'Test current key'}
+          </button>
+          {status.source === 'app' &&
+            (!confirmRemove ? (
+              <button type="button" className="btn btn-danger" disabled={busy !== null} onClick={() => setConfirmRemove(true)}>
+                Remove saved key…
+              </button>
+            ) : (
+              <>
+                <button type="button" className="btn btn-danger" disabled={busy !== null} onClick={() => run('remove')}>
+                  {busy === 'remove' ? 'Removing…' : 'Yes, remove it'}
+                </button>
+                <button type="button" className="btn btn-quiet" onClick={() => setConfirmRemove(false)}>
+                  Keep it
+                </button>
+              </>
+            ))}
+        </div>
+      </form>
+      <div aria-live="polite">{msg && <Notice kind={msg.kind}>{msg.text}</Notice>}</div>
+      <p className="small">Testing uses a free lookup at the provider (no tokens are used).</p>
+    </section>
+  );
+}
+
 const KEY_ENV = { openrouter: 'OPENROUTER_API_KEY', gemini: 'GEMINI_API_KEY', anthropic: 'ANTHROPIC_API_KEY' } as const;
 
 export function SettingsPage() {
@@ -81,7 +197,6 @@ export function SettingsPage() {
     }
   };
 
-  const hasKey = s && res.data ? res.data.keys[s.llmProvider] : false;
   return (
     <main className="page page-form" id="main">
       <h1 className="page-title">AI settings</h1>
@@ -107,10 +222,6 @@ export function SettingsPage() {
             }
             options={(['openrouter', 'gemini', 'anthropic'] as const).map((p) => ({ value: p, label: PROVIDER_LABEL[p] }))}
           />
-          <p className="state">
-            <span className={`dot ${hasKey ? 'dot-within' : 'dot-close'}`} aria-hidden="true" />
-            {hasKey ? 'API key found on the server' : `No API key: set ${KEY_ENV[s.llmProvider]} in the server .env`}
-          </p>
           {s.llmProvider === 'anthropic' ? (
             <ClaudeModelPicker value={s.llmModel} onChange={(v) => setS({ ...s, llmModel: v })} />
           ) : (
@@ -135,6 +246,9 @@ export function SettingsPage() {
             </button>
           </div>
         </form>
+      )}
+      {s && res.data && (
+        <ApiKeyCard provider={s.llmProvider} status={res.data.keyInfo[s.llmProvider]} onChanged={(r) => res.setData(r)} />
       )}
     </main>
   );

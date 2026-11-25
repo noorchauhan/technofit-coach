@@ -11,6 +11,8 @@ export type Env = {
   filesDir?: string;
   webDist?: string;
   trustProxy: boolean;
+  /** encrypts API keys saved through the admin UI; if unset, a random key file in data/ is used */
+  settingsSecret?: string;
 };
 
 const provider = (v: string | undefined): Env['llmProvider'] =>
@@ -34,5 +36,6 @@ export function readEnv(src: Record<string, string | undefined> = process.env): 
     filesDir: src.FILES_DIR || undefined,
     webDist: src.WEB_DIST || undefined,
     trustProxy: src.TRUST_PROXY === '1' || src.TRUST_PROXY === 'true',
+    settingsSecret: src.SETTINGS_SECRET || undefined,
   };
 }

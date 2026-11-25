@@ -1,7 +1,8 @@
 /** Row <-> contract mapping for bands, drills and settings. JSON columns are Zod-parsed on read. */
 import { eq } from 'drizzle-orm';
 import { z } from 'zod';
-import { band as bandSchema, drill as drillSchema, settings as settingsSchema, type BandRow, type Drill, type Settings } from '@stridewise/shared';
+import { band as bandSchema, drill as drillSchema, settings as settingsSchema, llmModelName, type BandRow, type Drill, type Settings } from '@stridewise/shared';
+import { decryptSecret, encryptSecret } from './secrets';
 import { referenceBands, drills, settings } from './db/schema';
 import type { Deps } from './context';
 import { parseJson } from './util';
@@ -78,7 +79,7 @@ export async function getSettings(deps: Deps): Promise<Settings> {
   };
   return settingsSchema.parse({
     llmProvider: read('llm_provider', settingsSchema.shape.llmProvider, deps.env.llmProvider),
-    llmModel: read('llm_model', z.string(), deps.env.llmModel),
+    llmModel: read('llm_model', llmModelName, llmModelName.safeParse(deps.env.llmModel).success ? deps.env.llmModel : ''),
     visionEnabled: read('vision_enabled', z.boolean(), false),
   });
 }
@@ -96,8 +97,63 @@ export async function putSettings(deps: Deps, s: Settings) {
   }
 }
 
-export const keyPresence = (deps: Deps) => ({
-  openrouter: !!deps.env.keys.openrouter,
-  gemini: !!deps.env.keys.gemini,
-  anthropic: !!deps.env.keys.anthropic,
-});
+// ---------- API keys entered in the admin UI (encrypted at rest, never returned) ----------
+type Provider = Deps['env']['llmProvider'];
+const PROVIDERS: Provider[] = ['openrouter', 'gemini', 'anthropic'];
+const keyRow = (p: Provider) => `api_key:${p}`;
+const storedKeySchema = z.object({ enc: z.string(), last4: z.string(), updatedAt: z.number(), updatedBy: z.string().nullable() });
+
+async function readStoredKey(deps: Deps, p: Provider) {
+  const row = (await deps.db.select().from(settings).where(eq(settings.key, keyRow(p))).limit(1))[0];
+  if (!row) return null;
+  const r = storedKeySchema.safeParse(JSON.parse(row.valueJson));
+  return r.success ? r.data : null;
+}
+
+/** The key to use for a provider: one saved in the admin UI first, then the server environment. */
+export async function resolveApiKey(deps: Deps, p: Provider): Promise<string> {
+  const stored = await readStoredKey(deps, p);
+  if (stored) {
+    try {
+      return decryptSecret(deps.secretKey(), stored.enc);
+    } catch {
+      console.error(`Saved ${p} API key could not be decrypted (was data/secret.key or SETTINGS_SECRET changed?). Using the environment key if any.`);
+    }
+  }
+  return deps.env.keys[p] ?? '';
+}
+
+export async function setApiKey(deps: Deps, p: Provider, key: string, userId: string | null) {
+  const value = JSON.stringify({ enc: encryptSecret(deps.secretKey(), key), last4: key.slice(-4), updatedAt: deps.now(), updatedBy: userId });
+  await deps.db.insert(settings).values({ key: keyRow(p), valueJson: value }).onConflictDoUpdate({ target: settings.key, set: { valueJson: value } });
+}
+
+export async function removeApiKey(deps: Deps, p: Provider) {
+  await deps.db.delete(settings).where(eq(settings.key, keyRow(p)));
+}
+
+export type KeyStatus = { set: boolean; source: 'app' | 'env' | null; last4: string | null };
+
+/** Status for the admin screen: whether a key is set, where from, and its last 4 characters. Never the key. */
+export async function keyInfo(deps: Deps): Promise<Record<Provider, KeyStatus>> {
+  const out = {} as Record<Provider, KeyStatus>;
+  for (const p of PROVIDERS) {
+    const stored = await readStoredKey(deps, p);
+    const env = deps.env.keys[p];
+    out[p] = stored
+      ? { set: true, source: 'app', last4: stored.last4 }
+      : env
+        ? { set: true, source: 'env', last4: env.slice(-4) }
+        : { set: false, source: null, last4: null };
+  }
+  return out;
+}
+
+export async function settingsResponse(deps: Deps) {
+  const info = await keyInfo(deps);
+  return {
+    ...(await getSettings(deps)),
+    keys: { openrouter: info.openrouter.set, gemini: info.gemini.set, anthropic: info.anthropic.set },
+    keyInfo: info,
+  };
+}

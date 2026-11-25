@@ -83,9 +83,22 @@ export const llmModelName = z
   .refine((v) => !/^\s*(sk-|AIza|sk_)/.test(v), 'That looks like an API key. Keys go in the server .env file, not in the model field.');
 export const settings = z.object({ llmProvider, llmModel: llmModelName, visionEnabled: z.boolean() });
 export type Settings = z.infer<typeof settings>;
+export const keyStatus = z.object({ set: z.boolean(), source: z.enum(['app', 'env']).nullable(), last4: z.string().nullable() });
+export type KeyStatus = z.infer<typeof keyStatus>;
 export const settingsResponse = settings.extend({
   keys: z.object({ openrouter: z.boolean(), gemini: z.boolean(), anthropic: z.boolean() }),
+  keyInfo: z.object({ openrouter: keyStatus, gemini: keyStatus, anthropic: keyStatus }),
 });
+export const putApiKeyBody = z.object({
+  apiKey: z
+    .string()
+    .trim()
+    .min(10, 'That key looks too short')
+    .max(500, 'That key looks too long')
+    .regex(/^\S+$/, 'A key has no spaces or line breaks. Paste just the key.'),
+});
+export const testApiKeyBody = z.object({ apiKey: z.string().trim().max(500).optional() });
+export const keyTestResponse = z.object({ ok: z.boolean(), message: z.string() });
 
 // ---------- athletes ----------
 export const athleteBody = z.object({

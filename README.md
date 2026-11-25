@@ -47,9 +47,12 @@ No video to hand? The analyse screen and `/lab` also accept a keypoints file. `p
 | `LLM_PROVIDER` | `openrouter` | `openrouter`, `gemini` or `anthropic` (also editable in Admin › AI settings) |
 | `LLM_MODEL` | | model name; Anthropic defaults to `claude-sonnet-5-5` |
 | `OPENROUTER_API_KEY`, `GEMINI_API_KEY`, `ANTHROPIC_API_KEY` | | server-side only; leave blank to use rule-based notes |
+| `SETTINGS_SECRET` | | encrypts API keys entered in Admin › AI settings (16+ characters). If unset, a random key file `apps/api/data/secret.key` is created. Back it up separately from the database: losing it means re-entering saved keys. |
 | `WEB_DIST` | | when set, the API also serves the built web app (single-server deploy) |
 | `TRUST_PROXY` | | `1` to read the client IP from `X-Forwarded-For` behind a proxy |
 | `S3_*` | | reserved; only local file storage is implemented |
+
+API keys can also be entered by an admin in **Admin › AI settings**. They are stored encrypted, never shown again (only the last 4 characters), and take priority over `.env`. The Anthropic model is picked from a list of current Claude models (or typed in).
 
 With no LLM key, every report still renders, using the explanations stored with the reference ranges.
 

@@ -75,6 +75,11 @@ export const api = {
     request(`/api/admin/drills/${encodeURIComponent(id)}`, S.drill, { method: 'PATCH', body: d }),
   settings: () => request('/api/admin/settings', S.settingsResponse),
   putSettings: (s: S.Settings) => request('/api/admin/settings', S.settingsResponse, { method: 'PUT', body: s }),
+  putApiKey: (provider: S.Settings['llmProvider'], apiKey: string) =>
+    request(`/api/admin/settings/keys/${provider}`, S.settingsResponse, { method: 'PUT', body: { apiKey } }),
+  removeApiKey: (provider: S.Settings['llmProvider']) => request(`/api/admin/settings/keys/${provider}`, S.settingsResponse, { method: 'DELETE' }),
+  testApiKey: (provider: S.Settings['llmProvider'], apiKey?: string) =>
+    request(`/api/admin/settings/keys/${provider}/test`, S.keyTestResponse, { method: 'POST', body: apiKey ? { apiKey } : {} }),
 
   // reference data
   bands: () => request('/api/bands', z.array(S.band)),

@@ -14,7 +14,11 @@ export type Deps = {
   env: Env;
   now: () => number;
   /** Returns the provider for a name, or null when it has no key. Tests inject a mock here. */
-  provider: (name: Env['llmProvider']) => InsightProvider | null;
+  provider: (name: Env['llmProvider'], key?: string) => InsightProvider | null;
+  /** AES key for secrets stored in the database (lazy: the key file is created on first use) */
+  secretKey: () => Buffer;
+  /** "Test key" check; tests inject a stub so nothing goes over the network */
+  testApiKey: (provider: Env['llmProvider'], key: string, model: string) => Promise<{ ok: boolean; message: string }>;
   systemPrompt: string;
 };
 

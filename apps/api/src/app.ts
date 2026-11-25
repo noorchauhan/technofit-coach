@@ -20,10 +20,18 @@ import type { InsightProvider } from './llm/provider';
 import { openrouterProvider } from './llm/openrouter';
 import { geminiProvider } from './llm/gemini';
 import { anthropicProvider } from './llm/anthropic';
+import { testApiKey } from './llm/keytest';
+import { loadSecretKey } from './secrets';
+
+const memo = <T>(f: () => T) => {
+  let v: T | undefined;
+  return () => (v ??= f());
+};
 
 export function providerFactory(env: Env) {
-  return (name: Env['llmProvider']): InsightProvider | null => {
-    const key = env.keys[name];
+  // key: one saved in the admin UI (resolved by the caller) wins over the environment
+  return (name: Env['llmProvider'], uiKey?: string): InsightProvider | null => {
+    const key = uiKey || env.keys[name];
     if (!key) return null;
     if (name === 'openrouter') return openrouterProvider(key);
     if (name === 'gemini') return geminiProvider(key);
@@ -49,6 +57,8 @@ export function createDeps(overrides: Partial<Deps> & { env?: Env } = {}): Deps 
     storage: overrides.storage ?? new LocalStorage(env.filesDir ? resolve(API_ROOT, env.filesDir) : resolve(API_ROOT, 'data/files')),
     now: overrides.now ?? (() => Date.now()),
     provider: overrides.provider ?? providerFactory(env),
+    secretKey: overrides.secretKey ?? memo(() => loadSecretKey(env.settingsSecret, resolve(API_ROOT, 'data/secret.key'))),
+    testApiKey: overrides.testApiKey ?? testApiKey,
     systemPrompt: overrides.systemPrompt ?? loadSystemPrompt(),
   };
 }

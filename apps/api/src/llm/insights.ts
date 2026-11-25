@@ -27,6 +27,7 @@ import { newId, parseJson, sha256 } from '../util';
 import { PROMPT_VERSION } from './prompt';
 import { TIMEOUT_MS } from './provider';
 import { ANTHROPIC_DEFAULT_MODEL } from './anthropic';
+import { resolveApiKey } from '../repo';
 
 type AnalysisRow = typeof analyses.$inferSelect;
 type AthleteRow = typeof athletes.$inferSelect;
@@ -105,7 +106,7 @@ export async function generateInsight(deps: Deps, a: AnalysisRow, athlete: Athle
   const cachedLlm = existing.find((r) => r.source === 'llm');
   if (cachedLlm) return recordFromRow(cachedLlm, true);
 
-  const provider = deps.provider(providerName);
+  const provider = deps.provider(providerName, await resolveApiKey(deps, providerName));
   let fallbackReason: string | null = null;
   if (!provider) fallbackReason = 'No API key is set for the AI provider';
   else if (!model) fallbackReason = 'No AI model is set';
