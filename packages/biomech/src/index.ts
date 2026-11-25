@@ -1,0 +1,190 @@
+/**
+ * @stridewise/biomech — pure TypeScript running-form engine. No DOM, no Node APIs.
+ *
+ * analyse(frames, athlete, bands, options):
+ *   clean + normalise -> gait events -> metrics (measure) -> bands (judge) -> confidence -> quality -> priorities
+ */
+import type { Frame } from './keypoints';
+import { normalise, type Signals } from './normalise';
+import { detectBackEvents, detectSideEvents, type Step } from './events';
+import { sideMetrics, midstanceIdx } from './metrics/side';
+import { backMetrics } from './metrics/back';
+import { symmetryPct, type RawMetric } from './metrics/common';
+import { judge, priorityScore } from './bands';
+import { metricConfidence } from './confidence';
+import { EVIDENCE_WEIGHT, metricDef } from './catalog';
+import {
+  cameraAngleCheck,
+  feetCheck,
+  frameRateCheck,
+  multiPersonCheck,
+  overall,
+  personCheck,
+  shakeCheck,
+  strideCheck,
+} from './quality';
+import { ENGINE_VERSION } from './version';
+import { median, finite } from './filters';
+import type {
+  AnalyseOptions,
+  AnalysisResult,
+  AthleteInput,
+  Band,
+  GaitEvent,
+  Keyframe,
+  MetricResult,
+  QualityCheck,
+} from './types';
+
+export * from './types';
+export * from './keypoints';
+export * from './catalog';
+export * from './bands';
+export { ENGINE_VERSION } from './version';
+export { normalise } from './normalise';
+export type { Signals, Track } from './normalise';
+export { detectSideEvents, detectBackEvents, DEFAULT_EVENT_CONFIG } from './events';
+export type { Step, EventConfig } from './events';
+export { synthGait, synthBackGait } from './synth/gait';
+export type { SynthOptions, SynthResult, SynthTruth } from './synth/gait';
+export * as filters from './filters';
+export * as angles from './angles';
+
+function emptyResult(view: AnalyseOptions['view'], fps: number, checks: QualityCheck[], blocked: string): AnalysisResult {
+  return {
+    engineVersion: ENGINE_VERSION,
+    view,
+    fps: Number.isFinite(fps) ? Math.round(fps) : 0,
+    strideCount: 0,
+    events: [],
+    metrics: [],
+    priorities: [],
+    quality: { overall: 'poor', checks },
+    keyframes: [],
+    blocked,
+  };
+}
+
+function nativeFps(frames: Frame[]): number {
+  const d = finite(frames.slice(1).map((f, i) => f.tMs - frames[i].tMs)).filter((x) => x > 0);
+  const m = median(d);
+  return m > 0 ? 1000 / m : NaN;
+}
+
+export function analyse(frames: Frame[], athlete: AthleteInput, bands: Band[], options: AnalyseOptions): AnalysisResult {
+  const { view, surface } = options;
+  const fps = nativeFps(frames ?? []);
+  const fr = frameRateCheck(fps);
+  if (!frames || frames.length < 4) return emptyResult(view, fps, [fr, personCheck(0)], 'No usable video frames.');
+  if (fr.status === 'fail') return emptyResult(view, fps, [fr], fr.message);
+
+  const sig: Signals | null = normalise(frames, {
+    heightCm: athlete.heightCm,
+    view,
+    cutoffAngleHz: options.cutoffAngleHz,
+    cutoffEventHz: options.cutoffEventHz,
+  });
+  if (!sig) return emptyResult(view, fps, [fr, personCheck(0)], 'The runner was not found in the video.');
+  const pc = personCheck(sig.presentRatio);
+  if (pc.status === 'fail') return emptyResult(view, fps, [fr, pc], pc.message);
+
+  const feet = feetCheck(frames);
+  const cam = cameraAngleCheck(sig, view);
+  const shake = shakeCheck(sig);
+  const multi = multiPersonCheck(options.multiPersonFrames ?? 0, frames.length);
+
+  let steps: Step[];
+  try {
+    steps = (view === 'side' ? detectSideEvents(sig) : detectBackEvents(sig)).steps;
+  } catch {
+    steps = [];
+  }
+  const strideCount = Math.floor(steps.length / 2);
+  const sc = strideCheck(strideCount);
+  const checks = [fr, pc, feet, cam, shake, sc, multi];
+  if (sc.status === 'fail') return { ...emptyResult(view, fps, checks, sc.message), strideCount };
+
+  const raw: RawMetric[] =
+    view === 'side'
+      ? sideMetrics({ sig, steps, surface, heightCm: athlete.heightCm, speedKmh: athlete.speedKmh, feetVisible: feet.status !== 'fail' })
+      : backMetrics(sig, steps);
+
+  const speedKmh = raw.find((m) => m.key === 'speed')?.value ?? athlete.speedKmh;
+  const meanEventQuality = steps.reduce((a, s) => a + s.quality, 0) / Math.max(1, steps.length);
+  const confInputs = {
+    fps,
+    cameraAngleWarning: cam.status !== 'pass',
+    meanVisibility: sig.meanVis,
+    strideCount,
+    meanEventQuality,
+  };
+
+  const scored: { key: string; score: number }[] = [];
+  const metrics: MetricResult[] = raw.map((m) => {
+    const def = metricDef(m.key, view);
+    const confidence = def ? metricConfidence(def, confInputs) : 'medium';
+    const band = bands.find((b) => b.metric_key === m.key && b.view === view);
+    const res: MetricResult = { ...m, state: 'info', confidence };
+    const sym = symmetryPct(m.left, m.right);
+    if (sym !== undefined && m.key !== 'cadence') res.symmetryPct = sym;
+    if (band && m.unit !== 'class') {
+      const j = judge(m.value, band, speedKmh);
+      res.state = j.state;
+      res.band = j.band;
+      if (j.direction) res.direction = j.direction;
+      if (j.distance > 0) {
+        const w = band.evidence_weight || EVIDENCE_WEIGHT[m.key] || def?.evidenceWeight || 1;
+        scored.push({ key: m.key, score: priorityScore(j.distance, w, confidence) });
+      }
+    }
+    return res;
+  });
+  const priorities = scored
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 3)
+    .map((s) => s.key);
+
+  const events: GaitEvent[] = [];
+  const frameOf = (idx: number) => sig.frameIndex[Math.max(0, Math.min(sig.n - 1, Math.round(idx)))];
+  for (const s of steps) {
+    events.push({ foot: s.foot, type: 'strike', tMs: Math.round(s.fsMs * 10) / 10, frame: frameOf(s.fsIdx), quality: s.quality });
+    events.push({ foot: s.foot, type: 'toeoff', tMs: Math.round(s.toMs * 10) / 10, frame: frameOf(s.toIdx), quality: s.quality });
+  }
+  events.sort((a, b) => a.tMs - b.tMs);
+
+  const keyframes = pickKeyframes(sig, steps, frames);
+
+  // feet not visible blocks foot metrics only; it lowers the overall rating to fair rather than poor
+  const overallChecks = checks.map((c) => (c.key === 'feet_visible' && c.status === 'fail' ? { ...c, status: 'warn' as const } : c));
+  return {
+    engineVersion: ENGINE_VERSION,
+    view,
+    fps: Math.round(fps),
+    strideCount,
+    events,
+    metrics,
+    priorities,
+    quality: { overall: overall(overallChecks), checks },
+    keyframes,
+    scale: { mPerPx: sig.mPerPx, legPx: sig.legPx, groundSlopeDeg: sig.groundSlopeDeg, direction: sig.dir },
+  };
+}
+
+/** Foot strike, midstance and toe-off of the most typical high-quality step. */
+function pickKeyframes(sig: Signals, steps: Step[], frames: Frame[]): Keyframe[] {
+  if (!steps.length) return [];
+  const gct = median(steps.map((s) => s.toMs - s.fsMs));
+  const best = steps
+    .slice()
+    .sort((a, b) => b.quality - a.quality || Math.abs(a.toMs - a.fsMs - gct) - Math.abs(b.toMs - b.fsMs - gct))[0];
+  const toFrame = (idx: number) => sig.frameIndex[Math.max(0, Math.min(sig.n - 1, Math.round(idx)))];
+  const ms = midstanceIdx(sig, best.fsIdx, best.toIdx);
+  const mk = (label: Keyframe['label'], idx: number): Keyframe => {
+    const frame = toFrame(idx);
+    return { label, frame, tMs: frames[frame]?.tMs ?? 0, foot: best.foot };
+  };
+  return [mk('foot_strike', best.fsIdx), mk('midstance', ms), mk('toe_off', best.toIdx)];
+}
+export { DEFAULT_BANDS } from './defaultBands';
+export { encodeKeypoints, decodeKeypoints } from './keypointsFile';
+export type { KeypointsFile } from './keypointsFile';

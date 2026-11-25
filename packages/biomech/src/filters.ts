@@ -68,3 +68,79 @@ export const percentile = (x: number[], p: number) => {
   if (!s.length) return NaN;
   return s[Math.min(s.length - 1, Math.max(0, Math.round((p / 100) * (s.length - 1))))];
 };
+
+/** Hampel filter: replace samples more than k scaled MADs from the window median with the median. NaN-aware. */
+export function hampel(x: number[], half = 3, k = 3): number[] {
+  const y = x.slice();
+  for (let i = 0; i < x.length; i++) {
+    if (Number.isNaN(x[i])) continue;
+    const w: number[] = [];
+    for (let j = Math.max(0, i - half); j <= Math.min(x.length - 1, i + half); j++) if (!Number.isNaN(x[j])) w.push(x[j]);
+    if (w.length < 3) continue;
+    const m = median(w);
+    const mad = 1.4826 * median(w.map((v) => Math.abs(v - m)));
+    if (mad > 0 && Math.abs(x[i] - m) > k * mad) y[i] = m;
+  }
+  return y;
+}
+
+/** Low-pass each contiguous run of finite samples separately; NaN runs stay NaN. */
+export function lowpassNaN(x: number[], fs: number, cutoffHz: number): number[] {
+  const y = x.slice();
+  let i = 0;
+  while (i < x.length) {
+    if (Number.isNaN(x[i])) {
+      i++;
+      continue;
+    }
+    let j = i;
+    while (j < x.length && !Number.isNaN(x[j])) j++;
+    const seg = lowpass(x.slice(i, j), fs, cutoffHz);
+    for (let k = 0; k < seg.length; k++) y[i + k] = seg[k];
+    i = j;
+  }
+  return y;
+}
+
+/** Linear resampling of (t, x) onto a uniform grid. A grid point between a NaN neighbour stays NaN. */
+export function resample(tMs: number[], x: number[], grid: number[]): number[] {
+  const out = new Array<number>(grid.length).fill(NaN);
+  let j = 0;
+  for (let i = 0; i < grid.length; i++) {
+    const t = grid[i];
+    while (j < tMs.length - 2 && tMs[j + 1] < t) j++;
+    if (t < tMs[0] || t > tMs[tMs.length - 1]) continue;
+    const t0 = tMs[j],
+      t1 = tMs[j + 1] ?? t0;
+    if (t1 === t0) {
+      out[i] = x[j];
+      continue;
+    }
+    const f = (t - t0) / (t1 - t0);
+    const a = x[j],
+      b = x[j + 1];
+    if (Number.isNaN(a) || Number.isNaN(b)) {
+      out[i] = f < 0.5 ? a : b;
+      continue;
+    }
+    out[i] = a + f * (b - a);
+  }
+  return out;
+}
+
+export const mean = (x: number[]) => {
+  const s = x.filter((v) => Number.isFinite(v));
+  return s.length ? s.reduce((a, b) => a + b, 0) / s.length : NaN;
+};
+
+export const finite = (x: number[]) => x.filter((v) => Number.isFinite(v));
+
+/** Value of x at fractional index f (linear interpolation). */
+export function at(x: number[], f: number): number {
+  if (!Number.isFinite(f)) return NaN;
+  const i = Math.floor(f);
+  if (i < 0 || i >= x.length) return NaN;
+  if (i === x.length - 1) return x[i];
+  const r = f - i;
+  return x[i] + r * (x[i + 1] - x[i]);
+}
