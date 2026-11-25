@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mobile report</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600&family=IBM+Plex+Mono:wght@500&family=IBM+Plex+Sans:wght@400;600&display=swap">
+<style>
+body{margin:0;background:#F5F3EC;color:#121815;font-family:"IBM Plex Sans",system-ui,sans-serif;font-size:17px;line-height:26px}
+a{color:#121815}a:hover{color:#55605A}
+.card{background:#FFFFFF;border:1px solid #D9D5C8;border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:8px}
+.lab{font-size:13px;line-height:16px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:#55605A}
+.num{font-family:"Barlow Condensed","Arial Narrow",sans-serif;font-weight:600;font-size:44px;line-height:44px}
+.unit{font-family:"IBM Plex Mono",monospace;font-size:14px;line-height:20px;color:#55605A}
+.state{display:inline-flex;align-items:center;gap:8px;font-size:14px;line-height:20px;font-weight:600}
+.dot{flex:none;width:10px;height:10px;border-radius:999px;display:inline-block}
+.scale{position:relative;height:28px}
+.track{position:absolute;left:0;right:0;top:12px;height:4px;border-radius:999px;background:#D9D5C8}
+.zone{position:absolute;top:6px;height:16px;border-radius:6px;background:#E7EFC9;border:1px solid #121815}
+.mark{position:absolute;top:2px;width:8px;height:24px;border-radius:6px;margin-left:-4px}
+.small{font-size:14px;line-height:20px;color:#55605A}
+.row{display:flex;justify-content:space-between;align-items:flex-end;gap:16px}
+.pill{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:0 20px;border-radius:999px;border:1px solid #121815;background:#FFFFFF;font:600 16px "IBM Plex Sans",sans-serif;color:#121815;text-decoration:none}
+</style>
+</helmet>
+<div style="width:390px">
+<header style="display:flex;align-items:center;gap:12px;padding:8px 16px;background:#FFFFFF;border-bottom:1px solid #D9D5C8">
+<a href="MobileAthletes.dc.html" aria-label="Back to athletes" style="display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#121815" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></a>
+<span style="flex:1;font-weight:600">Riya Menon</span>
+<a href="#share" style="font-weight:600">Share</a>
+</header>
+<main style="padding:24px 16px 40px;display:flex;flex-direction:column;gap:24px">
+<div style="display:flex;flex-direction:column;gap:8px">
+<h1 style="margin:0;font-family:'Barlow Condensed',sans-serif;font-weight:600;font-size:48px;line-height:46px">Side-view analysis</h1>
+<span class="unit">12 Nov 2026 · treadmill · 10.5 km/h<br>120 fps · 14 strides</span>
+<span class="state"><span class="dot" style="background:#1A8F7A"></span>Video quality: good</span>
+</div>
+<div style="display:flex;border:1px solid #121815;border-radius:999px;overflow:hidden"><a href="#side" style="flex:1;text-align:center;padding:11px 0;background:#C8F03C;font-weight:600;text-decoration:none">Side view</a><a href="#back" style="flex:1;text-align:center;padding:11px 0;background:#FFFFFF;text-decoration:none">Back view</a></div>
+<section style="background:#121815;border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:12px">
+<svg viewBox="150 20 340 340" role="img" aria-label="Runner at foot strike with skeleton overlay; shank 14 degrees ahead of vertical" style="width:100%;height:auto;display:block">
+<line x1="150" y1="348" x2="490" y2="348" stroke="#55605A" stroke-width="2"/>
+<g stroke="#F5F3EC" stroke-opacity=".45" stroke-width="5" stroke-linecap="round" fill="none"><path d="M310 215L288 282L238 300L226 320"/><path d="M322 132L292 174L276 204"/></g>
+<g stroke="#C8F03C" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M322 132L310 215L366 268L394 334L384 346L416 342"/><path d="M322 132L352 172L380 150"/><circle cx="332" cy="98" r="18"/></g>
+<g fill="#F5F3EC"><circle cx="322" cy="132" r="6"/><circle cx="310" cy="215" r="6"/><circle cx="366" cy="268" r="6"/><circle cx="394" cy="334" r="6"/></g>
+<line x1="394" y1="334" x2="394" y2="236" stroke="#F5F3EC" stroke-width="2" stroke-dasharray="6 6"/>
+<text x="404" y="262" fill="#F5F3EC" font-family="IBM Plex Mono, monospace" font-size="17">14°</text>
+<text x="162" y="46" fill="#F5F3EC" font-family="IBM Plex Mono, monospace" font-size="14">frame 212 · right foot strike</text>
+</svg>
+<div style="display:flex;gap:8px">
+<button type="button" style="flex:1;min-height:44px;border-radius:999px;border:0;background:#C8F03C;color:#121815;font:600 14px 'IBM Plex Sans',sans-serif">Foot strike</button>
+<button type="button" style="flex:1;min-height:44px;border-radius:999px;border:1px solid #F5F3EC;background:#121815;color:#F5F3EC;font:600 14px 'IBM Plex Sans',sans-serif">Midstance</button>
+<button type="button" style="flex:1;min-height:44px;border-radius:999px;border:1px solid #F5F3EC;background:#121815;color:#F5F3EC;font:600 14px 'IBM Plex Sans',sans-serif">Toe-off</button>
+</div>
+</section>
+<section class="card" style="gap:12px">
+<span class="lab">Focus for the next 4 weeks</span>
+<h2 style="margin:0;font-size:21px;line-height:28px">Riya is reaching ahead with each step. Bring the landing back under her hips.</h2>
+<p style="margin:0"><strong>Cue:</strong> “Land under your hips, quick feet.”</p>
+<p style="margin:0">Her shin is angled 14° forward at contact, which brakes each stride. The bounce (9.8 cm) should ease as the landing shortens. Cadence is up from 158 to 162; keep nudging toward 168.</p>
+<p class="small" style="margin:0">Written from the measurements below. Not medical advice.</p>
+</section>
+<h2 style="margin:8px 0 0;font-size:24px;line-height:30px">Measurements</h2>
+<a class="card" href="MobileMetric.dc.html" style="text-decoration:none"><div class="row"><span class="lab">Overstride, shank angle</span><span><span class="num">14</span> <span class="unit">deg</span></span></div><div class="scale"><div class="track"></div><div class="zone" style="left:0;width:50%"></div><div class="mark" style="left:70%;background:#A8201A"></div></div><span class="state"><span class="dot" style="background:#A8201A"></span>Outside range · reaching ahead</span></a>
+<a class="card" href="MobileMetric.dc.html" style="text-decoration:none"><div class="row"><span class="lab">Vertical oscillation</span><span><span class="num">9.8</span> <span class="unit">cm</span></span></div><div class="scale"><div class="track"></div><div class="zone" style="left:20%;width:42%"></div><div class="mark" style="left:66%;background:#B97A00"></div></div><span class="state"><span class="dot" style="background:#B97A00"></span>Close · slightly high</span></a>
+<a class="card" href="MobileMetric.dc.html" style="text-decoration:none"><div class="row"><span class="lab">Cadence</span><span><span class="num">162</span> <span class="unit">spm</span></span></div><div class="scale"><div class="track"></div><div class="zone" style="left:38%;width:40%"></div><div class="mark" style="left:32%;background:#B97A00"></div></div><span class="state"><span class="dot" style="background:#B97A00"></span>Close · slightly low</span></a>
+<a class="card" href="MobileMetric.dc.html" style="text-decoration:none"><div class="row"><span class="lab">Ground contact time</span><span><span class="num">243</span> <span class="unit">ms</span></span></div><div class="scale"><div class="track"></div><div class="zone" style="left:25%;width:50%"></div><div class="mark" style="left:47%;background:#1A8F7A"></div></div><span class="state"><span class="dot" style="background:#1A8F7A"></span>Within range</span></a>
+<a class="card" href="MobileMetric.dc.html" style="text-decoration:none"><div class="row"><span class="lab">Knee flexion at landing</span><span><span class="num">12</span> <span class="unit">deg</span></span></div><div class="scale"><div class="track"></div><div class="zone" style="left:25%;width:38%"></div><div class="mark" style="left:30%;background:#1A8F7A"></div></div><span class="state"><span class="dot" style="background:#1A8F7A"></span>Within range</span></a>
+<a class="card" href="MobileMetric.dc.html" style="text-decoration:none"><div class="row"><span class="lab">Trunk lean</span><span><span class="num">4</span> <span class="unit">deg</span></span></div><div class="scale"><div class="track"></div><div class="zone" style="left:20%;width:46%"></div><div class="mark" style="left:27%;background:#1A8F7A"></div></div><span class="state"><span class="dot" style="background:#1A8F7A"></span>Within range</span></a>
+<section class="card" style="gap:12px">
+<span class="lab">Left and right</span>
+<div class="row"><span>Contact time</span><span class="unit">L 239 ms · R 247 ms</span></div>
+<div class="row"><span>Knee flexion at landing</span><span class="unit">L 13° · R 11°</span></div>
+<span class="state"><span class="dot" style="background:#1A8F7A"></span>Balanced: both within 5%</span>
+</section>
+<section class="card" style="gap:12px">
+<span class="lab">Drills for this block</span>
+<div><strong>Cadence ladder</strong><br><span class="small">4 × 1 min at 166, 168, 170 steps a minute with a metronome.</span></div>
+<div><strong>Wall lean march</strong><br><span class="small">3 × 20 s. Feel the foot land under the hip.</span></div>
+<div><strong>Downhill strides, gentle slope</strong><br><span class="small">6 × 60 m, quick light steps.</span></div>
+</section>
+<div style="display:flex;flex-direction:column;gap:8px">
+<a class="pill" href="MobileAnalyse.dc.html" style="background:#C8F03C;border-color:#C8F03C">Retest in 4 weeks</a>
+<a class="pill" href="#pdf">Save as PDF</a>
+</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":2900}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

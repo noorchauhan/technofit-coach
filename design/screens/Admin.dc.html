@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Admin: coach accounts</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600&family=IBM+Plex+Mono:wght@500&family=IBM+Plex+Sans:wght@400;600&display=swap">
+<style>
+body{margin:0;background:#F5F3EC;color:#121815;font-family:"IBM Plex Sans",system-ui,sans-serif;font-size:17px;line-height:26px}
+a{color:#121815}a:hover{color:#55605A}
+.card{background:#FFFFFF;border:1px solid #D9D5C8;border-radius:12px;padding:24px}
+.lab,label{font-size:13px;line-height:16px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:#55605A}
+.small{font-size:14px;line-height:20px;color:#55605A}
+.mono{font-family:"IBM Plex Mono",monospace;font-size:14px}
+.state{display:inline-flex;align-items:center;gap:8px;font-size:14px;line-height:20px;font-weight:600;white-space:nowrap}
+.dot{width:10px;height:10px;border-radius:999px;display:inline-block}
+table{width:100%;border-collapse:collapse;min-width:680px}
+th{text-align:left;padding:12px 16px;border-bottom:1px solid #121815}
+td{padding:16px;border-bottom:1px solid #D9D5C8;vertical-align:top}
+input{min-height:48px;padding:0 16px;border:1px solid #121815;border-radius:6px;background:#FFFFFF;font:400 17px "IBM Plex Sans",sans-serif;color:#121815}
+</style>
+</helmet>
+<div>
+<nav style="display:flex;flex-wrap:wrap;align-items:center;gap:8px 32px;padding:12px 40px;background:#121815;color:#F5F3EC">
+<span style="font-family:'Barlow Condensed',sans-serif;font-weight:600;font-size:30px;line-height:40px">Stridewise</span>
+<span style="font-size:13px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;padding:4px 12px;border-radius:999px;background:#C8F03C;color:#121815">Admin</span>
+<a href="Admin.dc.html" style="color:#F5F3EC;font-weight:600">Coaches</a>
+<a href="#bands" style="color:#F5F3EC">Reference ranges</a>
+<a href="#drills" style="color:#F5F3EC">Drill library</a>
+<a href="#settings" style="color:#F5F3EC">AI settings</a>
+<span style="flex:1"></span>
+<a href="Login.dc.html" style="color:#F5F3EC">Log out</a>
+</nav>
+<main style="max-width:1200px;margin:0 auto;padding:40px;display:flex;flex-direction:column;gap:40px">
+<h1 style="margin:0;font-family:'Barlow Condensed',sans-serif;font-weight:600;font-size:64px;line-height:60px">Coach accounts</h1>
+<div style="display:flex;flex-wrap:wrap;gap:24px;align-items:flex-start">
+<section class="card" style="flex:999 1 600px;min-width:0;padding:8px 8px 16px">
+<div style="overflow-x:auto">
+<table>
+<thead><tr><th class="lab">Coach</th><th class="lab">Status</th><th class="lab">Athletes</th><th class="lab">Last login</th><th class="lab">Actions</th></tr></thead>
+<tbody>
+<tr><td><strong>Arjun Desai</strong><br><span class="small">arjun@clubname.in</span></td><td><span class="state"><span class="dot" style="background:#1A8F7A"></span>Active</span></td><td class="mono">5</td><td class="mono">25 Nov 2026</td><td><a href="#reset">Reset password</a> · <a href="#off">Deactivate</a></td></tr>
+<tr><td><strong>Sneha Rao</strong><br><span class="small">sneha@clubname.in</span></td><td><span class="state"><span class="dot" style="background:#1A8F7A"></span>Active</span></td><td class="mono">11</td><td class="mono">24 Nov 2026</td><td><a href="#reset">Reset password</a> · <a href="#off">Deactivate</a></td></tr>
+<tr><td><strong>Imran Qureshi</strong><br><span class="small">imran@clubname.in</span></td><td><span class="state"><span class="dot" style="background:#B97A00"></span>Must set password</span></td><td class="mono">0</td><td class="small">Never</td><td><a href="#reset">Issue new one-time password</a></td></tr>
+<tr><td><strong>Lata Pillai</strong><br><span class="small">lata@clubname.in</span></td><td><span class="state"><span class="dot" style="background:#55605A"></span>Deactivated</span></td><td class="mono">7</td><td class="mono">03 Sep 2026</td><td><a href="#on">Reactivate</a></td></tr>
+</tbody>
+</table>
+</div>
+</section>
+<aside style="flex:1 1 340px;min-width:0;display:flex;flex-direction:column;gap:24px">
+<form class="card" style="display:flex;flex-direction:column;gap:16px">
+<span class="lab">Add a coach</span>
+<div style="display:flex;flex-direction:column;gap:8px"><label for="cn">Full name</label><input id="cn" type="text" value=""></div>
+<div style="display:flex;flex-direction:column;gap:8px"><label for="ce">Email</label><input id="ce" type="email" value=""></div>
+<button type="button" style="min-height:48px;border:0;border-radius:999px;background:#C8F03C;color:#121815;font:600 17px 'IBM Plex Sans',sans-serif">Create account</button>
+<p class="small" style="margin:0">You will be shown a one-time password to pass on. The coach must change it at first login.</p>
+</form>
+<div class="card" style="display:flex;flex-direction:column;gap:8px">
+<span class="lab">AI insights this month</span>
+<div style="font-family:'Barlow Condensed',sans-serif;font-weight:600;font-size:44px;line-height:44px">37</div>
+<span class="small">reports written · model set in AI settings</span>
+</div>
+</aside>
+</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":900}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

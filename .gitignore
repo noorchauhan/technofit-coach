@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.env
+data/
+apps/api/data/
+apps/web/public/models/*.task
+apps/web/public/mediapipe/
+test-results/
+playwright-report/
+*.log
+.DS_Store

@@ -1,0 +1,19 @@
+{
+  "_note": "Starter drill library written for this project. Generic, widely used running drills; review with a qualified coach before launch.",
+  "drills": [
+    { "id": "d01", "title": "Cadence ladder", "description": "4 x 1 min running to a metronome at +2, +4 and +6% above current step rate, 1 min easy between.", "targets": ["cadence", "overstride_shank_angle", "ground_contact_time"], "level": "all" },
+    { "id": "d02", "title": "Wall lean march", "description": "Lean into a wall from the ankles, march 3 x 20 s feeling the foot land under the hip.", "targets": ["overstride_shank_angle", "trunk_lean"], "level": "all" },
+    { "id": "d03", "title": "A-skips", "description": "3 x 20 m rhythmic skips with a tall posture and quick ground contact.", "targets": ["ground_contact_time", "vertical_oscillation", "knee_flexion_contact"], "level": "all" },
+    { "id": "d04", "title": "Strides on a gentle downhill", "description": "6 x 60 m relaxed strides on a slight slope with quick light steps.", "targets": ["cadence", "overstride_shank_angle"], "level": "intermediate" },
+    { "id": "d05", "title": "Low-bounce running", "description": "4 x 30 s imagining a low ceiling just above the head; keep the hips travelling forward.", "targets": ["vertical_oscillation", "knee_flexion_stance_peak"], "level": "all" },
+    { "id": "d06", "title": "Single-leg hip hitch", "description": "Stand on a step on one leg, lower and lift the free hip. 3 x 10 each side.", "targets": ["pelvic_drop"], "level": "all" },
+    { "id": "d07", "title": "Side plank with leg lift", "description": "3 x 20 s each side, hips stacked.", "targets": ["pelvic_drop", "lateral_trunk_lean"], "level": "intermediate" },
+    { "id": "d08", "title": "Banded lateral walk", "description": "Band above the knees, 3 x 10 steps each way, knees over toes.", "targets": ["knee_alignment", "pelvic_drop"], "level": "all" },
+    { "id": "d09", "title": "Single-leg squat to a box", "description": "3 x 8 each side in front of a mirror, keeping the knee over the second toe.", "targets": ["knee_alignment", "knee_flexion_stance_peak"], "level": "intermediate" },
+    { "id": "d10", "title": "Hip flexor stretch with glute squeeze", "description": "Half-kneeling, tuck the pelvis and squeeze the back glute. 3 x 30 s each side.", "targets": ["hip_extension_toeoff"], "level": "all" },
+    { "id": "d11", "title": "Hill sprints, short", "description": "6 x 8 s up a moderate hill with full recovery, driving the leg behind.", "targets": ["hip_extension_toeoff", "trunk_lean"], "level": "intermediate" },
+    { "id": "d12", "title": "Line running", "description": "Run along a painted line for 4 x 50 m keeping feet landing either side of it.", "targets": ["step_width"], "level": "all" },
+    { "id": "d13", "title": "Relaxed arm swing", "description": "2 x 1 min running with elbows near 90 degrees, hands brushing the hips, shoulders loose.", "targets": ["arm_carriage"], "level": "all" },
+    { "id": "d14", "title": "Pogo hops", "description": "3 x 15 small quick two-foot hops with stiff ankles.", "targets": ["ground_contact_time", "knee_flexion_stance_peak"], "level": "intermediate" }
+  ]
+}

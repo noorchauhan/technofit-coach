@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>New analysis</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600&family=IBM+Plex+Mono:wght@500&family=IBM+Plex+Sans:wght@400;600&display=swap">
+<style>
+body{margin:0;background:#F5F3EC;color:#121815;font-family:"IBM Plex Sans",system-ui,sans-serif;font-size:17px;line-height:26px}
+a{color:#121815}a:hover{color:#55605A}
+.card{background:#FFFFFF;border:1px solid #D9D5C8;border-radius:12px;padding:24px;display:flex;flex-direction:column;gap:16px}
+.lab,label{font-size:13px;line-height:16px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:#55605A}
+.small{font-size:14px;line-height:20px;color:#55605A}
+.mono{font-family:"IBM Plex Mono",monospace;font-size:14px}
+select,input{min-height:48px;padding:0 16px;border:1px solid #121815;border-radius:6px;background:#FFFFFF;font:400 17px "IBM Plex Sans",sans-serif;color:#121815}
+.seg{min-height:48px;padding:0 20px;border:1px solid #121815;background:#FFFFFF;font:600 15px "IBM Plex Sans",sans-serif;color:#121815}
+.on{background:#C8F03C}
+.field{display:flex;flex-direction:column;gap:8px;flex:1 1 200px;min-width:0}
+.check{display:flex;gap:12px;align-items:flex-start}
+.dot{flex:none;width:10px;height:10px;border-radius:999px;margin-top:8px}
+</style>
+</helmet>
+<div>
+<nav style="display:flex;flex-wrap:wrap;align-items:center;gap:8px 32px;padding:12px 40px;background:#FFFFFF;border-bottom:1px solid #D9D5C8">
+<a href="Dashboard.dc.html" style="font-family:'Barlow Condensed',sans-serif;font-weight:600;font-size:30px;line-height:40px;text-decoration:none">Stridewise</a>
+<a href="Dashboard.dc.html">Athletes</a>
+<a href="Analyse.dc.html" style="font-weight:600">New analysis</a>
+<span style="flex:1"></span>
+<span class="small">Coach Arjun Desai</span>
+<a href="Login.dc.html">Log out</a>
+</nav>
+<main style="max-width:1200px;margin:0 auto;padding:40px;display:flex;flex-direction:column;gap:40px">
+<h1 style="margin:0;font-family:'Barlow Condensed',sans-serif;font-weight:600;font-size:64px;line-height:60px">New analysis</h1>
+<div style="display:flex;flex-wrap:wrap;gap:24px;align-items:flex-start">
+<div style="flex:999 1 560px;min-width:0;display:flex;flex-direction:column;gap:24px">
+<section class="card">
+<span class="lab">1 · The run</span>
+<div style="display:flex;flex-wrap:wrap;gap:16px">
+<div class="field"><label for="ath">Athlete</label><select id="ath"><option>Riya Menon</option></select></div>
+<div class="field"><label for="spd">Treadmill speed, km/h</label><input id="spd" type="text" inputmode="decimal" value="10.5"></div>
+</div>
+<div style="display:flex;flex-wrap:wrap;gap:16px 40px">
+<div style="display:flex;flex-direction:column;gap:8px"><span class="lab">Camera view</span><div><button type="button" class="seg on" style="border-radius:999px 0 0 999px">Side</button><button type="button" class="seg" style="border-radius:0 999px 999px 0;border-left:0">Back</button></div></div>
+<div style="display:flex;flex-direction:column;gap:8px"><span class="lab">Surface</span><div><button type="button" class="seg on" style="border-radius:999px 0 0 999px">Treadmill</button><button type="button" class="seg" style="border-radius:0 999px 999px 0;border-left:0">Overground</button></div></div>
+</div>
+</section>
+<section class="card">
+<span class="lab">2 · The video</span>
+<div style="border:2px dashed #121815;border-radius:12px;padding:40px 24px;display:flex;flex-direction:column;align-items:center;gap:16px;text-align:center;background:#F5F3EC">
+<p style="margin:0;font-size:21px;line-height:28px;font-weight:600">Drop a video here, or choose one</p>
+<div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:center"><button type="button" class="seg on" style="border-radius:999px;border-color:#C8F03C">Choose video</button><button type="button" class="seg" style="border-radius:999px">Record with this device</button></div>
+<span class="small">MP4 or MOV, 8 to 15 seconds. The video is analysed on this device and is not uploaded.</span>
+</div>
+</section>
+<section class="card" style="background:#121815;border-color:#121815;color:#F5F3EC">
+<span class="lab" style="color:#F5F3EC">3 · Analysing on this device</span>
+<div style="display:flex;flex-wrap:wrap;align-items:baseline;gap:8px 24px"><span style="font-family:'Barlow Condensed',sans-serif;font-weight:600;font-size:64px;line-height:60px">62%</span><span class="mono">frame 372 of 600 · riya-side-12nov.mov · 120 fps</span></div>
+<div style="height:8px;border-radius:999px;background:#55605A" role="progressbar" aria-valuenow="62" aria-valuemin="0" aria-valuemax="100" aria-label="Analysis progress"><div style="width:62%;height:8px;border-radius:999px;background:#C8F03C"></div></div>
+<p style="margin:0">Finding joints in each frame. Foot strikes and angles are worked out next, then the report opens.</p>
+</section>
+</div>
+<aside style="flex:1 1 340px;min-width:0;display:flex;flex-direction:column;gap:24px">
+<section class="card">
+<span class="lab">Filming the side view</span>
+<div class="check"><span class="dot" style="background:#121815"></span><span>Camera square-on to the runner, at hip height, 3 to 4 m away.</span></div>
+<div class="check"><span class="dot" style="background:#121815"></span><span>Keep it still: tripod, or rest it on a bench.</span></div>
+<div class="check"><span class="dot" style="background:#121815"></span><span>Slow-motion mode, 120 fps or more. 60 fps is the minimum.</span></div>
+<div class="check"><span class="dot" style="background:#121815"></span><span>Whole body in frame, feet included, for at least 6 strides.</span></div>
+<div class="check"><span class="dot" style="background:#121815"></span><span>One person in shot, even light, fitted clothing if possible.</span></div>
+</section>
+<section class="card">
+<span class="lab">Video checks</span>
+<div class="check"><span class="dot" style="background:#1A8F7A"></span><span><strong>Frame rate</strong> 120 fps. Passed</span></div>
+<div class="check"><span class="dot" style="background:#1A8F7A"></span><span><strong>Runner visible</strong> in 98% of frames. Passed</span></div>
+<div class="check"><span class="dot" style="background:#1A8F7A"></span><span><strong>Feet visible</strong> throughout. Passed</span></div>
+<div class="check"><span class="dot" style="background:#B97A00"></span><span><strong>Camera angle</strong> slightly off square. Angles will be marked medium confidence.</span></div>
+<div class="check"><span class="dot" style="background:#55605A"></span><span><strong>Strides found</strong> Counting</span></div>
+</section>
+</aside>
+</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1080}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

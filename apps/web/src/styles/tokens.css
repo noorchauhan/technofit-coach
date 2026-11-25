@@ -1,0 +1,35 @@
+/* Stridewise design tokens. Generated from design/tokens.json. */
+:root {
+  --chalk: #F5F3EC; /* Page background. */
+  --paper: #FFFFFF; /* Cards and panels on chalk, always with a 1px line border. */
+  --ink: #121815; /* Primary text on chalk, paper, volt and volt-tint; the dark video stage. */
+  --ink-muted: #55605A; /* Secondary text on chalk and paper, 13px and larger. */
+  --line: #D9D5C8; /* Hairline borders, dividers and the track of a band scale. */
+  --volt: #C8F03C; /* The one accent: primary button fill, selected state, skeleton on the dark stage. Text on it is ink. Never text on chalk or paper. */
+  --volt-tint: #E7EFC9; /* Ideal-range zone on a band scale, selected rows. Text on it is ink. */
+  --within: #1A8F7A; /* Metric state: within the ideal range. Marks and chips only, always with the word. */
+  --close: #B97A00; /* Metric state: close to the ideal range. Marks and chips only, always with the word. */
+  --outside: #A8201A; /* Metric state: outside the ideal range, and form errors. Always with the word. */
+  --font-display: "Barlow Condensed", "Arial Narrow", sans-serif;
+  --font-sans: "IBM Plex Sans", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+  --text-display: 600 64px/60px var(--font-display);
+  --text-metric: 600 44px/44px var(--font-display);
+  --text-title: 600 30px/36px var(--font-sans);
+  --text-heading: 600 21px/28px var(--font-sans);
+  --text-body: 400 17px/26px var(--font-sans);
+  --text-label: 600 13px/16px var(--font-sans);
+  --text-data: 500 14px/20px var(--font-mono);
+  --space-2: 8px; /* Gaps inside chips and between a label and its value. */
+  --space-4: 16px; /* Gaps between cards; padding in compact rows. */
+  --space-6: 24px; /* Card padding; page gutter on phones. */
+  --space-10: 40px; /* Space between page sections; page gutter on desktop. */
+  --radius-sm: 6px; /* Inputs, small chips, scale markers. */
+  --radius-md: 12px; /* Cards and the video stage. */
+  --radius-pill: 999px; /* Buttons and status chips. */
+}
+
+html { background: var(--chalk); color: var(--ink); font: var(--text-body); }
+.label { font: var(--text-label); letter-spacing: .06em; text-transform: uppercase; color: var(--ink-muted); }
+.metric { font: var(--text-metric); font-variant-numeric: tabular-nums; }
+.data { font: var(--text-data); }

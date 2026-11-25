@@ -1,0 +1,7 @@
+design/
+docs/
+seed/
+starter/
+pnpm-lock.yaml
+**/dist
+**/public/mediapipe
