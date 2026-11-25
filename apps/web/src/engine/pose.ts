@@ -35,6 +35,10 @@ class WorkerPose implements PoseEngine {
   private waiting = new Map<number, { resolve: (p: PoseOut) => void; reject: (e: Error) => void }>();
   constructor(w: Worker) {
     this.w = w;
+    w.onerror = (e) => {
+      for (const p of this.waiting.values()) p.reject(new Error(e.message || 'The pose worker crashed'));
+      this.waiting.clear();
+    };
     w.onmessage = (e: MessageEvent) => {
       const m = e.data;
       if (m.type === 'pose') {
@@ -51,7 +55,22 @@ class WorkerPose implements PoseEngine {
   }
   detect(bitmap: ImageBitmap, tMs: number, index: number) {
     return new Promise<PoseOut>((resolve, reject) => {
-      this.waiting.set(index, { resolve, reject });
+      // A worker that crashes (for example out of memory on a phone) never answers: fail instead of hanging.
+      const timer = setTimeout(() => {
+        if (!this.waiting.has(index)) return;
+        this.waiting.delete(index);
+        reject(new Error('The pose model stopped responding. Close other tabs or choose “Faster, for older phones” and try again.'));
+      }, 30_000);
+      this.waiting.set(index, {
+        resolve: (p) => {
+          clearTimeout(timer);
+          resolve(p);
+        },
+        reject: (e) => {
+          clearTimeout(timer);
+          reject(e);
+        },
+      });
       this.w.postMessage({ type: 'frame', bitmap, tMs, index }, [bitmap]);
     });
   }

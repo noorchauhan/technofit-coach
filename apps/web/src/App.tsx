@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-route
 import { AuthProvider, useAuth } from './auth/AuthContext';
 import { AdminShell, CoachShell } from './components/Layout';
 import { Loading } from './components/ui';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { LoginPage } from './routes/LoginPage';
 import { ChangePasswordPage } from './routes/ChangePasswordPage';
 import { AthletesPage } from './routes/AthletesPage';
@@ -50,56 +51,58 @@ function Home() {
 
 export function App() {
   return (
-    <BrowserRouter>
-      <AuthProvider>
-        <Suspense fallback={<FullPageLoading />}>
-          <Routes>
-            <Route path="/" element={<Home />} />
-            <Route path="/login" element={<LoginPage />} />
-            <Route path="/share/:token" element={<SharePage />} />
-            <Route
-              path="/change-password"
-              element={
-                <RequireAuth>
-                  <ChangePasswordPage />
-                </RequireAuth>
-              }
-            />
-            <Route
-              element={
-                <RequireAuth role="coach">
-                  <CoachShell />
-                </RequireAuth>
-              }
-            >
-              <Route path="/athletes" element={<AthletesPage />} />
-              <Route path="/athletes/new" element={<AthleteFormPage />} />
-              <Route path="/athletes/:id" element={<AthletePage />} />
-              <Route path="/athletes/:id/edit" element={<AthleteFormPage />} />
-              <Route path="/analyse" element={<AnalysePage />} />
-              <Route path="/analyses/:id" element={<ReportPage />} />
-              <Route path="/analyses/:id/metric/:key" element={<MetricPage />} />
-              <Route path="/account" element={<AccountPage />} />
-            </Route>
-            <Route
-              element={
-                <RequireAuth role="admin">
-                  <AdminShell />
-                </RequireAuth>
-              }
-            >
-              <Route path="/admin" element={<CoachesPage />} />
-              <Route path="/admin/bands" element={<BandsPage />} />
-              <Route path="/admin/drills" element={<DrillsPage />} />
-              <Route path="/admin/settings" element={<SettingsPage />} />
-            </Route>
-            {/* Engine lab and labelling tools: work without an account and save nothing to the server. */}
-            <Route path="/lab" element={<LabPage />} />
-            <Route path="/lab/label" element={<LabelPage />} />
-            <Route path="*" element={<NotFoundPage />} />
-          </Routes>
-        </Suspense>
-      </AuthProvider>
-    </BrowserRouter>
+    <ErrorBoundary>
+      <BrowserRouter>
+        <AuthProvider>
+          <Suspense fallback={<FullPageLoading />}>
+            <Routes>
+              <Route path="/" element={<Home />} />
+              <Route path="/login" element={<LoginPage />} />
+              <Route path="/share/:token" element={<SharePage />} />
+              <Route
+                path="/change-password"
+                element={
+                  <RequireAuth>
+                    <ChangePasswordPage />
+                  </RequireAuth>
+                }
+              />
+              <Route
+                element={
+                  <RequireAuth role="coach">
+                    <CoachShell />
+                  </RequireAuth>
+                }
+              >
+                <Route path="/athletes" element={<AthletesPage />} />
+                <Route path="/athletes/new" element={<AthleteFormPage />} />
+                <Route path="/athletes/:id" element={<AthletePage />} />
+                <Route path="/athletes/:id/edit" element={<AthleteFormPage />} />
+                <Route path="/analyse" element={<AnalysePage />} />
+                <Route path="/analyses/:id" element={<ReportPage />} />
+                <Route path="/analyses/:id/metric/:key" element={<MetricPage />} />
+                <Route path="/account" element={<AccountPage />} />
+              </Route>
+              <Route
+                element={
+                  <RequireAuth role="admin">
+                    <AdminShell />
+                  </RequireAuth>
+                }
+              >
+                <Route path="/admin" element={<CoachesPage />} />
+                <Route path="/admin/bands" element={<BandsPage />} />
+                <Route path="/admin/drills" element={<DrillsPage />} />
+                <Route path="/admin/settings" element={<SettingsPage />} />
+              </Route>
+              {/* Engine lab and labelling tools: work without an account and save nothing to the server. */}
+              <Route path="/lab" element={<LabPage />} />
+              <Route path="/lab/label" element={<LabelPage />} />
+              <Route path="*" element={<NotFoundPage />} />
+            </Routes>
+          </Suspense>
+        </AuthProvider>
+      </BrowserRouter>
+    </ErrorBoundary>
   );
 }

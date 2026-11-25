@@ -156,12 +156,14 @@ async function decodeWebCodecs(file: Blob, onFrame: (f: DecodedFrame) => Promise
   let failure: unknown = null;
   const decoder = new VideoDecoder({
     output: (frame) => {
-      pending++;
       const tMs = (frame.timestamp / 1e6 - t0) * 1000;
+      // Frames past the length cap are dropped before they count as in flight: counting them first
+      // left `pending` stuck above the back-pressure limit and the feed loop waited forever.
       if (tMs > maxS * 1000 + 1) {
         frame.close();
         return;
       }
+      pending++;
       const i = index++;
       chain = chain
         .then(async () => {

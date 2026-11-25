@@ -112,6 +112,21 @@ export function ProgressPanel({
   onCancel?: () => void;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const shown = useRef<ImageBitmap | null>(null);
+  // Release a preview frame only when the next one replaces it (or on unmount). Closing it right after
+  // drawing broke redraws: this effect re-runs on progress updates, and a closed bitmap cannot be drawn.
+  useEffect(() => {
+    const next = live?.bitmap ?? null;
+    if (shown.current && shown.current !== next) shown.current.close();
+    shown.current = next;
+  }, [live]);
+  useEffect(
+    () => () => {
+      shown.current?.close();
+      shown.current = null;
+    },
+    [],
+  );
   useEffect(() => {
     const c = canvasRef.current;
     if (!c || !live) return;
@@ -122,10 +137,8 @@ export function ProgressPanel({
     const ctx = c.getContext('2d');
     if (!ctx) return;
     clearStage(ctx);
-    if (live.bitmap) {
-      ctx.drawImage(live.bitmap, 0, 0, c.width, c.height);
-      live.bitmap.close();
-    }
+    // a closed ImageBitmap reports width 0; never draw one
+    if (live.bitmap && live.bitmap.width > 0) ctx.drawImage(live.bitmap, 0, 0, c.width, c.height);
     drawSkeleton(ctx, live.pts, { label: progress?.total ? `frame ${live.index + 1} of ${progress.total}` : `frame ${live.index + 1}` });
   }, [live, progress?.total]);
 
