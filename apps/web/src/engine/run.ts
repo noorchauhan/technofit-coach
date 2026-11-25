@@ -1,0 +1,205 @@
+/**
+ * Browser analysis pipeline: decode -> pose (worker) -> @stridewise/biomech analyse -> keyframe stills.
+ * The video never leaves the device here. Only measurements, keypoints and three keyframe JPEGs are saved.
+ */
+import {
+  analyse,
+  decodeKeypoints,
+  encodeKeypoints,
+  type AnalysisResult,
+  type Band,
+  type Frame,
+  type KeypointsFile,
+  type Pt,
+} from '@stridewise/biomech';
+import { captureStills, decodeVideo, type DecodeInfo } from '../video/decoder';
+import { createPoseEngine, MODEL_URL, type RawLandmark } from './pose';
+import { clearStage, drawSkeleton } from '../lib/draw';
+
+export type Progress = {
+  phase: 'loading-model' | 'decoding' | 'measuring' | 'stills' | 'done';
+  frame: number;
+  total: number | null;
+  fps: number | null;
+  etaS: number | null;
+  message: string;
+};
+
+export type LiveFrame = { bitmap: ImageBitmap | null; pts: Pt[] | null; width: number; height: number; index: number };
+
+export type RunInput = {
+  source: { kind: 'video'; file: File } | { kind: 'keypoints'; file: KeypointsFile; name?: string };
+  view: 'side' | 'back';
+  surface: 'treadmill' | 'overground';
+  heightCm: number;
+  speedKmh?: number;
+  bands: Band[];
+  model?: 'full' | 'lite';
+  signal?: AbortSignal;
+  onProgress?: (p: Progress) => void;
+  onLive?: (f: LiveFrame) => void;
+};
+
+export type KeyframeStill = { label: 'foot_strike' | 'midstance' | 'toe_off'; frame: number; tMs: number; foot: 'L' | 'R'; dataUrl: string };
+
+export type RunOutput = {
+  result: AnalysisResult;
+  keypoints: KeypointsFile;
+  frames: Frame[];
+  keyframes: KeyframeStill[];
+  width: number;
+  height: number;
+  decode?: DecodeInfo;
+  poseMode?: string;
+};
+
+function bbox(p: RawLandmark[]) {
+  let x0 = 1,
+    x1 = 0,
+    y0 = 1,
+    y1 = 0;
+  for (const q of p) {
+    if (q.visibility < 0.3) continue;
+    x0 = Math.min(x0, q.x);
+    x1 = Math.max(x1, q.x);
+    y0 = Math.min(y0, q.y);
+    y1 = Math.max(y1, q.y);
+  }
+  return { cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, h: Math.max(0, y1 - y0) };
+}
+
+/** Follow one runner when the model sees two people: nearest to the previous runner, else the tallest. */
+function pickRunner(poses: RawLandmark[][], prev: { cx: number; cy: number } | null) {
+  if (!poses.length) return { pose: null as RawLandmark[] | null, extra: false };
+  const boxes = poses.map(bbox);
+  let best = 0;
+  if (prev) {
+    let d = Infinity;
+    boxes.forEach((b, i) => {
+      const di = Math.hypot(b.cx - prev.cx, b.cy - prev.cy);
+      if (di < d) {
+        d = di;
+        best = i;
+      }
+    });
+  } else boxes.forEach((b, i) => (b.h > boxes[best].h ? (best = i) : null));
+  const extra = boxes.some((b, i) => i !== best && b.h > 0.5 * boxes[best].h);
+  return { pose: poses[best], extra };
+}
+
+export async function runAnalysis(inp: RunInput): Promise<RunOutput> {
+  const progress = (p: Partial<Progress> & Pick<Progress, 'phase' | 'message'>) =>
+    inp.onProgress?.({ frame: 0, total: null, fps: null, etaS: null, ...p });
+
+  // ---------- keypoints file path (no video) ----------
+  if (inp.source.kind === 'keypoints') {
+    progress({ phase: 'measuring', message: 'Reading keypoints' });
+    const { frames, width, height } = decodeKeypoints(inp.source.file);
+    const result = analyse(frames, { heightCm: inp.heightCm, speedKmh: inp.speedKmh }, inp.bands, { view: inp.view, surface: inp.surface });
+    const keyframes = renderSkeletonStills(result, frames, width, height, inp.view);
+    progress({ phase: 'done', message: 'Done', frame: frames.length, total: frames.length });
+    return { result, keypoints: inp.source.file, frames, keyframes, width, height };
+  }
+
+  // ---------- video path ----------
+  const file = inp.source.file;
+  progress({ phase: 'loading-model', message: 'Loading the pose model' });
+  const engine = await createPoseEngine(inp.model === 'lite' ? MODEL_URL.lite : MODEL_URL.full);
+  const frames: Frame[] = [];
+  let width = 0,
+    height = 0,
+    multiFrames = 0;
+  let prev: { cx: number; cy: number } | null = null;
+  let info: DecodeInfo | undefined;
+  const started = performance.now();
+  try {
+    progress({ phase: 'decoding', message: 'Finding joints in each frame' });
+    info = await decodeVideo(
+      file,
+      async ({ bitmap, tMs, index }) => {
+        width = bitmap.width;
+        height = bitmap.height;
+        // keep a copy for the live preview only every few frames (cheap)
+        const preview = inp.onLive && index % 3 === 0 ? await createImageBitmap(bitmap) : null;
+        const out = await engine.detect(bitmap, tMs, index);
+        const { pose, extra } = pickRunner(out.poses, prev);
+        if (extra) multiFrames++;
+        let pts: Pt[] = [];
+        if (pose) {
+          pts = pose.map((p) => ({ x: p.x * out.w, y: p.y * out.h, v: p.visibility }));
+          const b = bbox(pose);
+          prev = { cx: b.cx, cy: b.cy };
+        }
+        frames.push({ tMs, pts });
+        if (preview) inp.onLive?.({ bitmap: preview, pts: pts.length ? pts : null, width: out.w, height: out.h, index });
+        const total = info?.frameCount ?? null;
+        const elapsed = (performance.now() - started) / 1000;
+        const rate = frames.length / Math.max(elapsed, 0.001);
+        progress({
+          phase: 'decoding',
+          message: 'Finding joints in each frame',
+          frame: frames.length,
+          total,
+          fps: info?.nominalFps ?? null,
+          etaS: total ? Math.max(0, (total - frames.length) / rate) : null,
+        });
+      },
+      {
+        signal: inp.signal,
+        onInfo: (i) => {
+          info = i;
+          width = i.width;
+          height = i.height;
+        },
+      },
+    );
+  } finally {
+    engine.close();
+  }
+  if (inp.signal?.aborted) throw new DOMException('Analysis cancelled', 'AbortError');
+  frames.sort((a, b) => a.tMs - b.tMs);
+
+  progress({ phase: 'measuring', message: 'Working out foot strikes and angles', frame: frames.length, total: frames.length });
+  await new Promise((r) => setTimeout(r, 0));
+  const result = analyse(frames, { heightCm: inp.heightCm, speedKmh: inp.speedKmh }, inp.bands, {
+    view: inp.view,
+    surface: inp.surface,
+    multiPersonFrames: multiFrames,
+  });
+
+  progress({ phase: 'stills', message: 'Saving key moments', frame: frames.length, total: frames.length });
+  let keyframes: KeyframeStill[] = [];
+  if (result.keyframes.length) {
+    try {
+      const shots = await captureStills(file, result.keyframes.map((k) => k.tMs), width, height);
+      keyframes = result.keyframes.map((k, i) => ({ ...k, dataUrl: shots[i] }));
+    } catch (e) {
+      console.warn('Could not capture video stills; using skeleton stills instead', e);
+      keyframes = renderSkeletonStills(result, frames, width, height, inp.view);
+    }
+  }
+  const keypoints = encodeKeypoints(frames, width, height, {
+    source: file.name.slice(0, 120),
+    decoder: info?.method ?? 'unknown',
+    pose: `${engine.mode}/${engine.delegate}`,
+  });
+  progress({ phase: 'done', message: 'Done', frame: frames.length, total: frames.length });
+  return { result, keypoints, frames, keyframes, width, height, decode: info, poseMode: `${engine.mode}/${engine.delegate}` };
+}
+
+/** When there is no video (keypoints import), keyframe stills show the skeleton on the dark stage. */
+function renderSkeletonStills(result: AnalysisResult, frames: Frame[], width: number, height: number, view: 'side' | 'back'): KeyframeStill[] {
+  const scale = Math.min(1, 960 / Math.max(width, height));
+  const c = document.createElement('canvas');
+  c.width = Math.round(width * scale);
+  c.height = Math.round(height * scale);
+  const ctx = c.getContext('2d')!;
+  return result.keyframes.map((k) => {
+    clearStage(ctx);
+    ctx.save();
+    ctx.scale(scale, scale);
+    drawSkeleton(ctx, frames[k.frame]?.pts, { nearSide: view === 'side' ? 'L' : undefined, lineWidth: 6 });
+    ctx.restore();
+    return { ...k, dataUrl: c.toDataURL('image/jpeg', 0.8) };
+  });
+}

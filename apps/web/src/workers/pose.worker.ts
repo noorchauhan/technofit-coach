@@ -1,34 +1,76 @@
 /// <reference lib="webworker" />
+/**
+ * Pose worker: MediaPipe Pose Landmarker (33 keypoints), GPU delegate with CPU fallback.
+ * Frames in (ImageBitmap + timestamp), landmarks out. Up to two poses so the engine can warn about a second person.
+ *
+ * MediaPipe's loader calls importScripts(), which module workers do not support. A synchronous-XHR shim
+ * provides it (sync XHR is allowed inside workers), so the worker can stay an ES module under Vite.
+ */
 import { FilesetResolver, PoseLandmarker } from '@mediapipe/tasks-vision';
 
-let landmarker: PoseLandmarker | null = null;
+const g = self as unknown as { importScripts: (...urls: string[]) => void };
+try {
+  g.importScripts();
+} catch {
+  g.importScripts = (...urls: string[]) => {
+    for (const u of urls) {
+      const xhr = new XMLHttpRequest();
+      xhr.open('GET', u, false);
+      xhr.send();
+      if (xhr.status >= 400) throw new Error(`Failed to load ${u}`);
+      (0, eval)(xhr.responseText);
+    }
+  };
+}
 
-async function init(model: string, delegate: 'GPU' | 'CPU') {
-  const fileset = await FilesetResolver.forVisionTasks('/mediapipe/wasm');
-  landmarker = await PoseLandmarker.createFromOptions(fileset, {
+let landmarker: PoseLandmarker | null = null;
+let lastTs = -1;
+
+async function create(model: string, delegate: 'GPU' | 'CPU') {
+  const fileset = await FilesetResolver.forVisionTasks(new URL('/mediapipe/wasm', self.location.origin).href);
+  return PoseLandmarker.createFromOptions(fileset, {
     baseOptions: { modelAssetPath: model, delegate },
     runningMode: 'VIDEO',
-    numPoses: 1,
+    numPoses: 2,
+    minPoseDetectionConfidence: 0.5,
+    minPosePresenceConfidence: 0.5,
+    minTrackingConfidence: 0.5,
   });
 }
 
 self.onmessage = async (e: MessageEvent) => {
   const msg = e.data;
-  if (msg.type === 'init') {
-    const model = msg.model ?? '/models/pose_landmarker_full.task';
-    try { await init(model, 'GPU'); } catch { await init(model, 'CPU'); }
-    self.postMessage({ type: 'ready' });
-  } else if (msg.type === 'frame' && landmarker) {
-    const { bitmap, tMs, index } = msg as { bitmap: ImageBitmap; tMs: number; index: number };
-    const res = landmarker.detectForVideo(bitmap, tMs);
-    const w = bitmap.width, h = bitmap.height;
-    bitmap.close();
-    // Normalised 0..1 landmarks; convert with toPixels(landmarks, w, h) in the biomech package.
-    self.postMessage({ type: 'pose', index, tMs, w, h, landmarks: res.landmarks[0] ?? null });
-  } else if (msg.type === 'close') {
-    landmarker?.close();
-    landmarker = null;
+  try {
+    if (msg.type === 'init') {
+      const model = new URL(msg.model ?? '/models/pose_landmarker_full.task', self.location.origin).href;
+      let delegate: 'GPU' | 'CPU' = 'GPU';
+      try {
+        landmarker = await create(model, 'GPU');
+      } catch {
+        delegate = 'CPU';
+        landmarker = await create(model, 'CPU');
+      }
+      lastTs = -1;
+      self.postMessage({ type: 'ready', delegate });
+    } else if (msg.type === 'frame') {
+      const { bitmap, tMs, index } = msg as { bitmap: ImageBitmap; tMs: number; index: number };
+      if (!landmarker) throw new Error('Pose model not ready');
+      // MediaPipe needs strictly increasing integer timestamps
+      const ts = Math.max(lastTs + 1, Math.round(tMs));
+      lastTs = ts;
+      const res = landmarker.detectForVideo(bitmap, ts);
+      const w = bitmap.width,
+        h = bitmap.height;
+      bitmap.close();
+      const poses = res.landmarks.map((lm) => lm.map((p) => ({ x: p.x, y: p.y, visibility: p.visibility ?? 0 })));
+      self.postMessage({ type: 'pose', index, tMs, w, h, poses });
+    } else if (msg.type === 'reset') {
+      lastTs = -1;
+    } else if (msg.type === 'close') {
+      landmarker?.close();
+      landmarker = null;
+    }
+  } catch (err) {
+    self.postMessage({ type: 'error', index: msg.index, message: (err as Error).message ?? String(err) });
   }
 };
-// If the bundler fails on importScripts inside a module worker, load this as a classic worker
-// or run inference on the main thread in small batches. Check on day one, especially in Safari.

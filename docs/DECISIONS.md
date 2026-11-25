@@ -62,3 +62,35 @@ The reference bands are starting defaults, not clinical cut-offs. Have a physiot
 - **Phase stops.** The kickoff prompt asks to stop after each phase. The project owner asked for an uninterrupted end-to-end build, so each phase ends with a summary in `PROGRESS.md` and work continues.
 - **Share links** expire after 14 days by default (the coach can pick 1, 7, 14 or 30 days). The shared page shows the athlete's first name only.
 - **Keyframes.** For each view, three keyframes are captured from the analysed video: foot strike, midstance and toe-off of the median-quality stride. The report reopens from these keyframes and the stored keypoints, with no video needed.
+- **Known generator limit.** At toe-off the synthetic thigh is close to vertical (the IK knee bends forward a lot), so synthetic clips read about −4° of hip extension and get flagged "short push". The engine measures the generator's geometry correctly; real runners show about 10° (ML_RESEARCH §4.10). Hip extension is not part of the Phase 1 gate.
+
+## API and server
+
+- **Database.** `node:sqlite` `DatabaseSync` behind Drizzle's `sqlite-proxy` driver (`apps/api/src/db/client.ts`), with `setReturnArrays(true)` so joined columns with the same name cannot collide. Foreign keys are on; WAL for file databases. The schema lives in `src/db/schema.ts`; `drizzle-kit generate` writes SQL to `apps/api/drizzle/`. `src/db/migrate.ts` applies each file once, in a transaction, and tracks it in `__migrations`. The server and the seed both migrate on start.
+- **Extra columns beyond SPEC §4:** `users.password_changed_at`; `athletes.guardian_consent_at`; `analyses.prompt_version` (set when an insight is generated), `result_json` (events, priorities, blocked, scale), `keep_video`; `insights.source` and `fallback_reason`; `drills.active`; `reference_bands.unit` and `source`. Added table `login_attempts` for the failed-login limiter, so limits survive restarts.
+- **Admins are not coaches.** `/api/athletes*` and `/api/analyses*` return 403 for admins. This keeps every coach query a simple `coach_id = me` filter. Admin "viewing coach data" is therefore not possible in v1, so there is nothing of that kind to audit.
+- **Password gate.** While `must_change_password` is set (true for new coaches, resets, and the seeded admin), every route except `/auth/me`, `/auth/logout` and `/auth/change-password` returns 403 "Change your password to continue". Changing the password deletes the user's other sessions.
+- **One-time passwords** are 16 characters in four groups with no look-alike characters (`k7Qm-xP4r-W2nz-Hc9t`). They are returned once and never logged.
+- **Login timing.** An unknown email still runs one Argon2id verify against a dummy hash, and the error message is the same as for a wrong password.
+- **Rate limit.** 5 failures per 15 minutes per (email, IP), keyed by a SHA-256 of both. A success clears the counter. The IP is read from `X-Forwarded-For` only when `TRUST_PROXY=1`.
+- **CSRF.** Mutating `/api` requests must be `application/json` (415 otherwise; the raw video upload is exempt). A present `Origin` header must equal `WEB_ORIGIN` or the request's own host (403 otherwise). This is on top of the SameSite=Lax cookie.
+- **Security headers.** `hono/secure-headers` with a self-only CSP that allows `wasm-unsafe-eval` and blob workers, which MediaPipe needs.
+- **Athlete deletion** hard-deletes their analyses, insights, share links and stored files. It soft-deletes the athlete row and blanks the personal fields (name becomes "Deleted athlete"; notes, goals, date of birth and weight are cleared).
+- **Under-18 rule.** Age is computed from `date_of_birth`. Under 18 requires `guardianConsent: true`, and `guardian_consent_at` is recorded.
+- **Insights cache key** = SHA-256(input JSON + `PROMPT_VERSION` + provider + model). A cached `llm` record is always reused. A cached `rules` record is reused only while no provider or model is configured, so adding a key later produces a real LLM insight. Every stored output is parsed with `insightOutput` first, so invalid output can never reach the table.
+- **Retry.** One retry. The second request carries the Zod and `checkInsight` problems in a "your previous reply was rejected" note. A transport error retries once with no note.
+- **Default Anthropic model** when none is set: `claude-sonnet-5-5`. OpenRouter and Gemini need a model set in Admin › AI settings, otherwise the rule-based text is used.
+- **Keyframes** must be real JPEGs (magic bytes checked), at most 6 per analysis. JSON bodies are capped at 25 MB; video uploads at 300 MB (streamed to disk and cut off at the limit).
+- **Share links**: the token is 32 random bytes, and only its SHA-256 is stored. Links last 1, 7, 14 (default) or 30 days. The payload omits athlete id, full name, notes, goals and date of birth, and is sent `no-store` and `noindex`. Deleting the analysis or the athlete kills the link.
+- **Static hosting.** With `WEB_DIST` set, the API serves the Vite build, with SPA fallback to `index.html` for non-`/api` paths. One container serves everything (`apps/api/Dockerfile`, Node 24 slim).
+- **`app` export.** `src/app.ts` exports `createApp(deps)`, `createDeps(overrides)` and a lazy `getApp()` rather than an eagerly built `app`, so importing the module never opens the production database.
+
+## Web app
+
+- **Pose worker.** MediaPipe’s loader calls `importScripts`, which ES-module workers lack. In dev the worker is a module with a small synchronous-XHR `importScripts` shim. Production builds it as a classic IIFE worker (`worker.format: 'iife'` plus `{ type: 'classic' }`), so no eval is needed under the API’s CSP. If the worker cannot start, inference falls back to the main thread, yielding between frames.
+- **Two poses.** The worker asks for up to two poses. The engine follows the runner (nearest to the previous frame, else the tallest) and counts frames with a second sizeable person for the multiple-people check. The UI warns rather than asking the coach to pick a person.
+- **Keyframe stills** are captured after analysis by seeking a `<video>` element to the three keyframe timestamps, at the analysed frame size. When the source is a keypoints file, the stills are the skeleton drawn on the dark stage.
+- **Decoder fallback** for files mp4box/WebCodecs cannot handle (WebM, unsupported codecs): the `<video>` element is stepped frame by frame, with the frame rate measured by `requestVideoFrameCallback`. Slower, but frame-accurate.
+- **Insights load on first open** of a report (POST, then cached server-side). Coaches never trigger the LLM by accident on list screens.
+- **Lab and labelling tools** (`/lab`, `/lab/label`) work without an account and save nothing to the server. They use the default reference ranges unless a coach is signed in.
+- **Fonts** are OFL-1.1 (see LICENSES.md). They are named by the design brief, and OFL is a permissive font licence.

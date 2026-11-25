@@ -188,3 +188,4 @@ function pickKeyframes(sig: Signals, steps: Step[], frames: Frame[]): Keyframe[]
 export { DEFAULT_BANDS } from './defaultBands';
 export { encodeKeypoints, decodeKeypoints } from './keypointsFile';
 export type { KeypointsFile } from './keypointsFile';
+export * from './validation';

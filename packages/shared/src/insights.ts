@@ -194,7 +194,8 @@ export function ruleBasedInsight(input: InsightInput, bands: BandRow[]): Insight
     const below = m.band ? m.value < m.band[0] : false;
     const explain = (b ? (below ? b.explain_low : b.explain_high) || b.explain_within : '') || 'Worth working on.';
     const info = METRIC_INFO[key];
-    const val = `${formatValue(key, m.value)}${info?.unitLabel ? ' ' + info.unitLabel : ''}`;
+    const unit = info?.unitLabel ?? '';
+    const val = `${formatValue(key, m.value)}${unit ? (unit === '°' || unit === '%' ? unit : ' ' + unit) : ''}`;
     const drills = input.allowed_drills.filter((d) => d.targets.includes(key)).slice(0, 2).map((d) => d.id);
     return {
       metric: key,

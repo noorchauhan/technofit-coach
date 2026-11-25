@@ -15,3 +15,48 @@
 - Gate results: cadence error ≤ 1 spm; per-step contact-time MAE ≤ 10 ms in every case; knee flexion at contact within 3°; trunk lean within 2°; foot-strike class correct in all 36 classification cases.
 - Stubbed or provisional: `fsOffsetS` is fitted on synthetic data only (see DECISIONS). 30 fps contact times are rough by design and flagged low confidence.
 - Try it: `pnpm test --project biomech`; regenerate the fixture with `pnpm exec tsx packages/biomech/scripts/make-fixture.ts`.
+
+## Phase 2 — Browser engine prototype (done; real-clip gate pending real clips)
+
+- `apps/web/src/video/decoder.ts`: mp4box.js demux + WebCodecs with real container timestamps, rotation from the track matrix, downscale to 1280 px, backpressure. Fallback: `<video>` stepped frame by frame, frame rate from `requestVideoFrameCallback`.
+- `apps/web/src/workers/pose.worker.ts` + `engine/pose.ts`: MediaPipe Pose Landmarker (full or lite), GPU then CPU delegate, main-thread fallback, two poses for the multiple-people check.
+- `engine/run.ts`: decode → pose → `analyse()` → keyframe stills, with live progress and skeleton.
+- `/lab`: pick a video or keypoints file, watch the skeleton draw, see metrics, quality and raw events, download keypoints and result JSON.
+- Pending: the gate needs three real side-view clips (60 fps+) with manual step counts. A public-domain NASA treadmill clip (ISS, Wikimedia Commons) was used as a smoke test of the real-video path; see the note under Phase 6.
+
+## Phase 3 — Accounts (done)
+
+- Drizzle schema + SQL migration + migrator on `node:sqlite`; `pnpm seed`.
+- Sessions: random 32-byte token in an HttpOnly, SameSite=Lax cookie (Secure in production), SHA-256 hash stored. Argon2id. 14-day expiry. Rate limit of 5 failures per 15 min per email+IP. Audit log. Forced password change.
+- Admin: list, create (one-time password shown once), deactivate (kills sessions), reactivate, reset.
+- Screens: login, change password, admin coaches (desktop and mobile).
+- Tests prove: coach → admin routes 403; coach A → coach B's athlete/analysis 404 on every route; deactivation ends sessions immediately; passwords never appear in responses or logs.
+
+## Phase 4 — Athletes, analyses, report (done)
+
+- Athlete CRUD with consent timestamp and under-18 guardian consent. Delete removes analyses, files and share links.
+- Analyse flow: setup → filming guide → video (choose, record, or keypoints import) → dark processing stage with live skeleton, progress and checks → saved report.
+- `POST /api/analyses` stores the result, gzipped keypoints and JPEG keyframes; the opt-in video upload is separate.
+- Report: skeleton stage (keyframe chips, scrubber with strike ticks, shank annotation), focus card, metric cards with band scales, left/right, drills, metric detail with diagram, trend and how-measured, athlete history with trends.
+- Gate: Playwright reloads the report and checks it renders identically with no video. Every screen has been captured at 390 px and 1280 px with no sideways scroll (`SCREENSHOTS=1 pnpm e2e e2e/screens.spec.ts`). Keyboard focus order is covered on login; all controls are native buttons, links and inputs.
+
+## Phase 5 — Insights (done)
+
+- Provider interface with OpenRouter (json_schema), Gemini (responseSchema) and Anthropic adapters. Prompt from `seed/system-prompt.md`, `PROMPT_VERSION 1.0.0`, temperature 0.2, 30 s timeout, one retry carrying the validation errors, cache keyed by input hash + prompt version + provider + model, token logging.
+- Server checks after Zod: metric exists, drill allowed and on target, no invented numbers. Otherwise the rule-based fallback from `reference_bands.explain_*`.
+- Admin screens: AI settings, drill library, reference ranges.
+- Gate (API tests with a mocked provider): invalid JSON → fallback, nothing invalid stored; valid → focus card data with source `llm` and a cached second call; no key → everything works (also covered end to end).
+
+## Phase 6 — Back view, sharing, print, polish (done)
+
+- Back-view metrics (pelvic drop, knee alignment, step width, lateral trunk lean, cadence), report view switch, all quality gates with plain-language messages.
+- Share links: 32-byte token, hashed, 1/7/14/30 days, first name only, no notes, `no-store`.
+- Print stylesheet: white page, ink text, hairline rules, no nav or buttons.
+- Empty, loading and error states on every screen. README with setup and deploy; Dockerfile (API + static web).
+- Gate: `pnpm e2e` covers admin → coach → add athlete → analyse fixture → report (rule-based notes) → hard refresh → metric detail → share link (logged out, first name only) → logout, at 1280 px and 390 px.
+
+## Phase 7 — Validation tooling (done; needs labelled clips)
+
+- `/lab/label`: frame-by-frame stepping on real timestamps, keyboard marking of left/right strike and toe-off, label export.
+- `pnpm compare`: engine vs labels or wearable CSV. Prints bias, 95% limits of agreement, MAE and RMSE per metric, event timing errors, and pass/fail against the phase 7 targets. Statistics live in `packages/biomech/src/validation.ts` (tested).
+- Next for the humans: label 3+ real clips, run `pnpm compare`, set `fsOffsetS`/`toOffsetS` from the measured bias, bump `ENGINE_VERSION`, and have the reference ranges reviewed.

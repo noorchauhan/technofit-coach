@@ -15,7 +15,8 @@
     "format": "prettier --write .",
     "seed": "pnpm --filter @stridewise/api seed",
     "fetch:models": "node scripts/fetch-models.mjs",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "compare": "tsx packages/biomech/scripts/compare.ts"
   },
   "devDependencies": {
     "@eslint/js": "^10",

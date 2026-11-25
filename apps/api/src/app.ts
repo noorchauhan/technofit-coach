@@ -1,4 +1,134 @@
 import { Hono } from 'hono';
+import { secureHeaders } from 'hono/secure-headers';
+import { serveStatic } from '@hono/node-server/serve-static';
+import { existsSync, readFileSync } from 'node:fs';
+import { isAbsolute, relative, resolve } from 'node:path';
+import type { AppEnv, Deps } from './context';
+import { readEnv, type Env } from './env';
+import { openDb, API_ROOT } from './db/client';
+import { migrate } from './db/migrate';
+import { LocalStorage } from './storage';
+import { HttpError } from './util';
+import { auth } from './routes/auth';
+import { admin } from './routes/admin';
+import { athletesRoute } from './routes/athletes';
+import { analysesRoute } from './routes/analyses';
+import { shareRoute } from './routes/share';
+import { referenceRoute } from './routes/reference';
+import { loadSystemPrompt } from './llm/prompt';
+import type { InsightProvider } from './llm/provider';
+import { openrouterProvider } from './llm/openrouter';
+import { geminiProvider } from './llm/gemini';
+import { anthropicProvider } from './llm/anthropic';
 
-export const app = new Hono();
-app.get('/api/health', (c) => c.json({ ok: true }));
+export function providerFactory(env: Env) {
+  return (name: Env['llmProvider']): InsightProvider | null => {
+    const key = env.keys[name];
+    if (!key) return null;
+    if (name === 'openrouter') return openrouterProvider(key);
+    if (name === 'gemini') return geminiProvider(key);
+    return anthropicProvider(key);
+  };
+}
+
+/** Builds dependencies from the environment. Tests pass overrides (in-memory DB, temp storage, mock provider). */
+export function createDeps(overrides: Partial<Deps> & { env?: Env } = {}): Deps {
+  const env = overrides.env ?? readEnv();
+  let db = overrides.db,
+    sqlite = overrides.sqlite;
+  if (!db || !sqlite) {
+    const h = openDb(env.databaseUrl);
+    migrate(h.sqlite);
+    db = h.db;
+    sqlite = h.sqlite;
+  }
+  return {
+    db,
+    sqlite,
+    env,
+    storage: overrides.storage ?? new LocalStorage(env.filesDir ? resolve(API_ROOT, env.filesDir) : resolve(API_ROOT, 'data/files')),
+    now: overrides.now ?? (() => Date.now()),
+    provider: overrides.provider ?? providerFactory(env),
+    systemPrompt: overrides.systemPrompt ?? loadSystemPrompt(),
+  };
+}
+
+const MUTATING = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+
+export function createApp(deps: Deps = createDeps()) {
+  const app = new Hono<AppEnv>();
+
+  app.use('*', async (c, next) => {
+    c.set('deps', deps);
+    await next();
+  });
+  app.use(
+    '*',
+    secureHeaders({
+      contentSecurityPolicy: {
+        defaultSrc: ["'self'"],
+        scriptSrc: ["'self'", "'wasm-unsafe-eval'"],
+        workerSrc: ["'self'", 'blob:'],
+        imgSrc: ["'self'", 'data:', 'blob:'],
+        mediaSrc: ["'self'", 'blob:'],
+        styleSrc: ["'self'", "'unsafe-inline'"],
+        connectSrc: ["'self'"],
+        fontSrc: ["'self'", 'data:'],
+        objectSrc: ["'none'"],
+        frameAncestors: ["'none'"],
+        baseUri: ["'self'"],
+      },
+      crossOriginEmbedderPolicy: false,
+      referrerPolicy: 'same-origin',
+    }),
+  );
+
+  // CSRF: mutating API calls must be JSON (forms cannot send it cross-site) and same-origin when an Origin is sent.
+  app.use('/api/*', async (c, next) => {
+    if (MUTATING.has(c.req.method)) {
+      const isVideo = c.req.method === 'POST' && /^\/api\/analyses\/[^/]+\/video$/.test(c.req.path);
+      const type = (c.req.header('content-type') ?? '').split(';')[0].trim().toLowerCase();
+      const hasBody = c.req.method !== 'DELETE' || (c.req.header('content-length') ?? '0') !== '0';
+      if (!isVideo && hasBody && type !== 'application/json' && c.req.method !== 'DELETE')
+        throw new HttpError(415, 'Send requests as JSON');
+      const origin = c.req.header('origin');
+      if (origin) {
+        const host = c.req.header('host');
+        const allowed = origin === deps.env.webOrigin || (host && (origin === `http://${host}` || origin === `https://${host}`));
+        if (!allowed) throw new HttpError(403, 'Cross-site request blocked');
+      }
+    }
+    await next();
+  });
+
+  app.get('/api/health', (c) => c.json({ ok: true }));
+  app.route('/api/auth', auth);
+  app.route('/api/admin', admin);
+  app.route('/api/athletes', athletesRoute);
+  app.route('/api/analyses', analysesRoute);
+  app.route('/api/share', shareRoute);
+  app.route('/api', referenceRoute);
+  app.all('/api/*', (c) => c.json({ error: 'Not found' }, 404));
+
+  if (deps.env.webDist) {
+    const dist = isAbsolute(deps.env.webDist) ? deps.env.webDist : resolve(API_ROOT, deps.env.webDist);
+    const root = relative(process.cwd(), dist) || '.';
+    const indexPath = resolve(dist, 'index.html');
+    app.use('*', serveStatic({ root }));
+    app.get('*', (c) => (existsSync(indexPath) ? c.html(readFileSync(indexPath, 'utf8')) : c.text('Not found', 404)));
+  }
+
+  app.onError((err, c) => {
+    if (err instanceof HttpError) return c.json({ error: err.message }, err.status as 400);
+    const status = (err as { status?: number }).status;
+    if (status === 413) return c.json({ error: 'Upload is too large' }, 413);
+    console.error('[api] unhandled error:', err instanceof Error ? err.message : 'unknown');
+    return c.json({ error: 'Something went wrong' }, 500);
+  });
+
+  return app;
+}
+
+let _app: ReturnType<typeof createApp> | null = null;
+/** Lazily-built default app (avoids opening the database on import). */
+export const getApp = () => (_app ??= createApp());

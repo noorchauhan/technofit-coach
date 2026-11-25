@@ -1,0 +1,158 @@
+import { Hono } from 'hono';
+import { and, asc, eq } from 'drizzle-orm';
+import {
+  createCoachBody,
+  patchUserBody,
+  putBandsBody,
+  createDrillBody,
+  patchDrillBody,
+  settings as settingsSchema,
+} from '@stridewise/shared';
+import type { AppEnv } from '../context';
+import { users, referenceBands, drills } from '../db/schema';
+import { body, HttpError, newId, notFound } from '../util';
+import { hashPassword, oneTimePassword } from '../auth/password';
+import { deleteUserSessions, toUser } from '../auth/sessions';
+import { requireUser } from '../auth/middleware';
+import { audit } from '../audit';
+import { bandToRow, listBands, listDrills, drillFromRow, getSettings, putSettings, keyPresence } from '../repo';
+
+export const admin = new Hono<AppEnv>();
+admin.use('*', requireUser('admin'));
+
+// ---------- coaches ----------
+admin.get('/users', async (c) => {
+  const rows = await c.get('deps').db.select().from(users).orderBy(asc(users.createdAt));
+  return c.json(rows.map(toUser));
+});
+
+admin.post('/users', async (c) => {
+  const deps = c.get('deps');
+  const b = await body(c, createCoachBody);
+  const existing = await deps.db.select({ id: users.id }).from(users).where(eq(users.email, b.email)).limit(1);
+  if (existing.length) throw new HttpError(409, 'A user with that email already exists');
+  const password = oneTimePassword();
+  const row = {
+    id: newId(),
+    email: b.email,
+    name: b.name,
+    passwordHash: await hashPassword(password),
+    role: 'coach' as const,
+    isActive: true,
+    mustChangePassword: true,
+    createdBy: c.get('user').id,
+    createdAt: deps.now(),
+    lastLoginAt: null,
+    passwordChangedAt: null,
+  };
+  await deps.db.insert(users).values(row);
+  await audit(c, 'user_create', { type: 'user', id: row.id });
+  return c.json({ user: toUser(row), oneTimePassword: password }, 201);
+});
+
+admin.patch('/users/:id', async (c) => {
+  const deps = c.get('deps');
+  const b = await body(c, patchUserBody);
+  const id = c.req.param('id');
+  const u = (await deps.db.select().from(users).where(eq(users.id, id)).limit(1))[0];
+  if (!u) throw notFound('User not found');
+  const me = c.get('user');
+  if (u.id === me.id && b.action !== 'reactivate') throw new HttpError(400, 'You cannot deactivate or reset your own account here');
+  let oneTime: string | undefined;
+  if (b.action === 'deactivate') {
+    await deps.db.update(users).set({ isActive: false }).where(eq(users.id, id));
+    await deleteUserSessions(deps, id);
+    await audit(c, 'user_deactivate', { type: 'user', id });
+  } else if (b.action === 'reactivate') {
+    await deps.db.update(users).set({ isActive: true }).where(eq(users.id, id));
+    await audit(c, 'user_reactivate', { type: 'user', id });
+  } else {
+    oneTime = oneTimePassword();
+    await deps.db
+      .update(users)
+      .set({ passwordHash: await hashPassword(oneTime), mustChangePassword: true })
+      .where(eq(users.id, id));
+    await deleteUserSessions(deps, id);
+    await audit(c, 'user_reset_password', { type: 'user', id });
+  }
+  const updated = (await deps.db.select().from(users).where(eq(users.id, id)).limit(1))[0];
+  return c.json({ user: toUser(updated), ...(oneTime ? { oneTimePassword: oneTime } : {}) });
+});
+
+// ---------- reference bands ----------
+admin.get('/bands', async (c) => c.json(await listBands(c.get('deps'))));
+
+admin.put('/bands', async (c) => {
+  const deps = c.get('deps');
+  const b = await body(c, putBandsBody);
+  const now = deps.now();
+  const me = c.get('user').id;
+  for (const band of b.bands) {
+    const row = { ...bandToRow(band), updatedBy: me, updatedAt: now };
+    const existing = await deps.db
+      .select({ id: referenceBands.id })
+      .from(referenceBands)
+      .where(and(eq(referenceBands.metricKey, band.metric_key), eq(referenceBands.view, band.view)))
+      .limit(1);
+    if (existing.length) await deps.db.update(referenceBands).set(row).where(eq(referenceBands.id, existing[0].id));
+    else await deps.db.insert(referenceBands).values({ id: newId(), ...row });
+  }
+  await audit(c, 'bands_update', { type: 'reference_bands', id: String(b.bands.length) });
+  return c.json(await listBands(deps));
+});
+
+// ---------- drills ----------
+admin.get('/drills', async (c) => c.json(await listDrills(c.get('deps'), false)));
+
+admin.post('/drills', async (c) => {
+  const deps = c.get('deps');
+  const b = await body(c, createDrillBody);
+  const id = b.id ?? `d${newId().slice(0, 8).toLowerCase().replace(/[^a-z0-9]/g, 'x')}`;
+  const exists = await deps.db.select({ id: drills.id }).from(drills).where(eq(drills.id, id)).limit(1);
+  if (exists.length) throw new HttpError(409, 'A drill with that id already exists');
+  await deps.db.insert(drills).values({
+    id,
+    title: b.title,
+    description: b.description,
+    targetsJson: JSON.stringify(b.targets),
+    level: b.level,
+    videoUrl: b.videoUrl ?? null,
+    active: b.active ?? true,
+  });
+  await audit(c, 'drill_create', { type: 'drill', id });
+  const row = (await deps.db.select().from(drills).where(eq(drills.id, id)).limit(1))[0];
+  return c.json(drillFromRow(row), 201);
+});
+
+admin.patch('/drills/:id', async (c) => {
+  const deps = c.get('deps');
+  const id = c.req.param('id');
+  const b = await body(c, patchDrillBody);
+  const existing = (await deps.db.select().from(drills).where(eq(drills.id, id)).limit(1))[0];
+  if (!existing) throw notFound('Drill not found');
+  const set: Partial<typeof drills.$inferInsert> = {};
+  if (b.title !== undefined) set.title = b.title;
+  if (b.description !== undefined) set.description = b.description;
+  if (b.targets !== undefined) set.targetsJson = JSON.stringify(b.targets);
+  if (b.level !== undefined) set.level = b.level;
+  if (b.videoUrl !== undefined) set.videoUrl = b.videoUrl;
+  if (b.active !== undefined) set.active = b.active;
+  if (Object.keys(set).length) await deps.db.update(drills).set(set).where(eq(drills.id, id));
+  await audit(c, 'drill_update', { type: 'drill', id });
+  const row = (await deps.db.select().from(drills).where(eq(drills.id, id)).limit(1))[0];
+  return c.json(drillFromRow(row));
+});
+
+// ---------- settings ----------
+admin.get('/settings', async (c) => {
+  const deps = c.get('deps');
+  return c.json({ ...(await getSettings(deps)), keys: keyPresence(deps) });
+});
+
+admin.put('/settings', async (c) => {
+  const deps = c.get('deps');
+  const b = await body(c, settingsSchema);
+  await putSettings(deps, b);
+  await audit(c, 'settings_update', { type: 'settings', id: 'llm' });
+  return c.json({ ...(await getSettings(deps)), keys: keyPresence(deps) });
+});

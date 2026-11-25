@@ -1,0 +1,113 @@
+/**
+ * Thin fetch wrapper. Cookie session auth (HttpOnly cookie, never localStorage). Every response is Zod-parsed.
+ */
+import { z } from 'zod';
+import * as S from '@stridewise/shared';
+
+export class ApiError extends Error {
+  constructor(
+    public status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+type Opts = { method?: string; body?: unknown; signal?: AbortSignal; raw?: boolean };
+
+let onUnauthorised: (() => void) | null = null;
+export const setUnauthorisedHandler = (fn: (() => void) | null) => {
+  onUnauthorised = fn;
+};
+
+async function request<T>(path: string, schema: z.ZodType<T> | null, opts: Opts = {}): Promise<T> {
+  const init: RequestInit = { method: opts.method ?? 'GET', credentials: 'same-origin', signal: opts.signal, headers: {} };
+  if (opts.body !== undefined) {
+    init.body = JSON.stringify(opts.body);
+    (init.headers as Record<string, string>)['Content-Type'] = 'application/json';
+  }
+  let res: Response;
+  try {
+    res = await fetch(path, init);
+  } catch (e) {
+    if ((e as Error).name === 'AbortError') throw e;
+    throw new ApiError(0, 'Can’t reach the server. Check your connection and try again.');
+  }
+  if (!res.ok) {
+    let msg = res.statusText || 'Something went wrong';
+    try {
+      const j = S.errorBody.safeParse(await res.json());
+      if (j.success) msg = j.data.error;
+    } catch {
+      /* not JSON */
+    }
+    if (res.status === 401 && !path.startsWith('/api/auth/login') && onUnauthorised) onUnauthorised();
+    throw new ApiError(res.status, msg);
+  }
+  if (res.status === 204 || schema === null) return undefined as T;
+  const data = await res.json();
+  const parsed = schema.safeParse(data);
+  if (!parsed.success) {
+    console.error('Unexpected response from', path, parsed.error.issues.slice(0, 3));
+    throw new ApiError(500, 'The server sent something unexpected. Try again.');
+  }
+  return parsed.data;
+}
+
+export const api = {
+  // auth
+  me: () => request('/api/auth/me', S.user),
+  login: (email: string, password: string) => request('/api/auth/login', S.user, { method: 'POST', body: { email, password } }),
+  logout: () => request('/api/auth/logout', null, { method: 'POST', body: {} }),
+  changePassword: (currentPassword: string, newPassword: string) =>
+    request('/api/auth/change-password', S.user, { method: 'POST', body: { currentPassword, newPassword } }),
+
+  // admin
+  users: () => request('/api/admin/users', z.array(S.user)),
+  createCoach: (name: string, email: string) => request('/api/admin/users', S.createCoachResponse, { method: 'POST', body: { name, email } }),
+  patchUser: (id: string, action: 'deactivate' | 'reactivate' | 'reset_password') =>
+    request(`/api/admin/users/${encodeURIComponent(id)}`, S.patchUserResponse, { method: 'PATCH', body: { action } }),
+  adminBands: () => request('/api/admin/bands', z.array(S.band)),
+  putBands: (bands: S.BandRow[]) => request('/api/admin/bands', z.array(S.band), { method: 'PUT', body: { bands } }),
+  adminDrills: () => request('/api/admin/drills', z.array(S.drill)),
+  createDrill: (d: z.input<typeof S.createDrillBody>) => request('/api/admin/drills', S.drill, { method: 'POST', body: d }),
+  patchDrill: (id: string, d: z.input<typeof S.patchDrillBody>) =>
+    request(`/api/admin/drills/${encodeURIComponent(id)}`, S.drill, { method: 'PATCH', body: d }),
+  settings: () => request('/api/admin/settings', S.settingsResponse),
+  putSettings: (s: S.Settings) => request('/api/admin/settings', S.settingsResponse, { method: 'PUT', body: s }),
+
+  // reference data
+  bands: () => request('/api/bands', z.array(S.band)),
+  drills: () => request('/api/drills', z.array(S.drill)),
+
+  // athletes
+  athletes: () => request('/api/athletes', z.array(S.athlete)),
+  athlete: (id: string) => request(`/api/athletes/${encodeURIComponent(id)}`, S.athlete),
+  createAthlete: (b: z.input<typeof S.createAthleteBody>) => request('/api/athletes', S.athlete, { method: 'POST', body: b }),
+  patchAthlete: (id: string, b: z.input<typeof S.patchAthleteBody>) =>
+    request(`/api/athletes/${encodeURIComponent(id)}`, S.athlete, { method: 'PATCH', body: b }),
+  deleteAthlete: (id: string) => request(`/api/athletes/${encodeURIComponent(id)}`, null, { method: 'DELETE' }),
+  athleteAnalyses: (id: string) => request(`/api/athletes/${encodeURIComponent(id)}/analyses`, z.array(S.analysisSummary)),
+
+  // analyses
+  createAnalysis: (b: S.CreateAnalysisBody) => request('/api/analyses', S.analysisDetail, { method: 'POST', body: b }),
+  analysis: (id: string) => request(`/api/analyses/${encodeURIComponent(id)}`, S.analysisDetail),
+  deleteAnalysis: (id: string) => request(`/api/analyses/${encodeURIComponent(id)}`, null, { method: 'DELETE' }),
+  keypoints: (url: string) => request(url, S.keypointsFile),
+  insights: (id: string) => request(`/api/analyses/${encodeURIComponent(id)}/insights`, S.insightRecord, { method: 'POST', body: {} }),
+  share: (id: string, days: 1 | 7 | 14 | 30) =>
+    request(`/api/analyses/${encodeURIComponent(id)}/share`, S.createShareResponse, { method: 'POST', body: { days } }),
+  sharedReport: (token: string) => request(`/api/share/${encodeURIComponent(token)}`, S.sharedReport),
+  async uploadVideo(id: string, file: Blob) {
+    const res = await fetch(`/api/analyses/${encodeURIComponent(id)}/video`, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': file.type || 'video/mp4' },
+      body: file,
+    });
+    if (!res.ok) throw new ApiError(res.status, 'The video could not be saved. The report is saved without it.');
+  },
+};
+
+export const errorMessage = (e: unknown) =>
+  e instanceof ApiError ? e.message : e instanceof Error ? e.message : 'Something went wrong. Try again.';

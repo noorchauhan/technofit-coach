@@ -1,0 +1,14 @@
+**/node_modules
+**/dist
+.git
+.env
+.scratch
+apps/api/data
+apps/web/public/models/*.task
+apps/web/public/mediapipe
+test-results
+playwright-report
+*.log
+
+.e2e
+sample-clips
