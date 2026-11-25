@@ -12,3 +12,5 @@ playwright-report
 
 .e2e
 sample-clips
+**/.env
+deploy/oracle/.env

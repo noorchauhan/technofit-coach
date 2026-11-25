@@ -1,0 +1,34 @@
+# Stridewise on one small VM: the app (API + web build) behind Caddy, which gets a free HTTPS certificate.
+# Used by deploy/oracle/setup.sh. Settings come from deploy/oracle/.env (created by setup.sh).
+services:
+  app:
+    build:
+      context: ../..
+      dockerfile: apps/api/Dockerfile
+    image: stridewise:latest
+    env_file: .env
+    restart: unless-stopped
+    volumes:
+      - stridewise-data:/app/apps/api/data
+    expose:
+      - '8787'
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on:
+      - app
+    ports:
+      - '80:80'
+      - '443:443'
+    environment:
+      DOMAIN: ${DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  stridewise-data:
+  caddy-data:
+  caddy-config:
