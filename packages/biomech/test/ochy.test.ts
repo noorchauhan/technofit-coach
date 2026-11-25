@@ -1,9 +1,12 @@
 /**
  * Ochy-style features: the published Ochy event method (Milner & Paquette strike, Fellin toe-off, 4 Hz),
- * running style, form score, joint-angle curves, swing time, head angle, back knee, and the walking guard.
+ * running style, form score, joint-angle curves, swing time, head angle, back knee, the walking guard,
+ * and the real-data gate on phone keypoints of real runners.
  */
 import { describe, expect, it } from 'vitest';
-import { analyse, classifyStyle, DEFAULT_BANDS, formScore, metricScore, synthGait, CURVE_POINTS } from '../src/index';
+import { analyse, classifyStyle, decodeKeypoints, DEFAULT_BANDS, formScore, metricScore, synthGait, CURVE_POINTS } from '../src/index';
+import runFixture from './fixtures/zenodo-run-p05-8kmh.json';
+import walkFixture from './fixtures/zenodo-walk-p06-2kmh.json';
 import { contactMAE } from './helpers';
 
 const run = (o: Parameters<typeof synthGait>[0], method?: 'stridewise' | 'ochy') => {
@@ -86,12 +89,28 @@ describe('form score', () => {
   });
 });
 
-describe('walking guard', () => {
-  it('refuses walking (double support) and accepts running', () => {
-    const walk = run({ fps: 60, cadence: 115, contactMs: 650, speedMs: 1.4 });
-    expect(walk.res.blocked).toMatch(/walking/);
-    expect(walk.res.quality.checks.find((c) => c.key === 'running')?.status).toBe('fail');
-    const jog = run({ fps: 60, cadence: 160, contactMs: 300 });
-    expect(jog.res.blocked).toBeUndefined();
+describe('real runners (Zenodo 19720803, CC BY 4.0, phone keypoints vs markers)', () => {
+  const load = (f: { frames: number[][]; meta?: Record<string, string | number> }) => decodeKeypoints(f).frames;
+
+  it('cadence matches the marker reference within 2 steps/min with both event methods (phase 2 gate)', () => {
+    const ref = Number(runFixture.meta!.reference_cadence_spm);
+    for (const method of ['stridewise', 'ochy'] as const) {
+      const res = analyse(load(runFixture), { heightCm: 175, speedKmh: 8 }, DEFAULT_BANDS, { view: 'side', surface: 'treadmill', eventMethod: method });
+      expect(res.blocked, method).toBeUndefined();
+      expect(Math.abs(res.metrics.find((m) => m.key === 'cadence')!.value - ref), method).toBeLessThanOrEqual(2);
+    }
+  });
+
+  it('accepts real running and refuses real walking', () => {
+    const run = analyse(load(runFixture), { heightCm: 175, speedKmh: 8 }, DEFAULT_BANDS, { view: 'side', surface: 'treadmill' });
+    expect(run.quality.checks.find((c) => c.key === 'running')?.status).toBe('pass');
+    const walk = analyse(load(walkFixture), { heightCm: 175, speedKmh: 2 }, DEFAULT_BANDS, { view: 'side', surface: 'treadmill' });
+    expect(walk.blocked).toMatch(/walking/);
+    expect(walk.quality.checks.find((c) => c.key === 'running')?.status).toBe('fail');
+  });
+
+  it('synthetic running passes the walking guard', () => {
+    expect(run({ fps: 60, cadence: 150, contactMs: 320 }).res.blocked).toBeUndefined();
+    expect(run({ fps: 120, cadence: 190, contactMs: 180 }).res.blocked).toBeUndefined();
   });
 });

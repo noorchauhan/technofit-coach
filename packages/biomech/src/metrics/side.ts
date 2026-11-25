@@ -26,6 +26,8 @@ export type SideContext = {
   heightCm: number;
   speedKmh?: number;
   feetVisible: boolean;
+  /** steps used for cadence and step length (Ochy's pelvis-based events; more robust on phone video) */
+  cadenceSteps?: Step[];
 };
 
 /** Index of minimum midHip height between two fractional indices (midstance). */
@@ -56,14 +58,15 @@ export function sideMetrics(ctx: SideContext): RawMetric[] {
   const lim = (s: Side) => leg(s);
   const pairs = stepPairs(steps);
   const strides = stridePairs(steps);
-  const stepTimes = pairs.map(([a, b]) => b.fsMs - a.fsMs);
+  const cadPairs = ctx.cadenceSteps && ctx.cadenceSteps.length >= 6 ? stepPairs(ctx.cadenceSteps) : pairs;
+  const stepTimes = cadPairs.map(([a, b]) => b.fsMs - a.fsMs);
 
   // cadence
   if (stepTimes.length) {
     const c = 60000 / mean(stepTimes);
     const perStep = stepTimes.map((d) => Number((60000 / d).toFixed(1)));
     const byFoot = (f: Side) => {
-      const st = pairs.filter(([a]) => a.foot === f).map(([a, b]) => b.fsMs - a.fsMs);
+      const st = cadPairs.filter(([a]) => a.foot === f).map(([a, b]) => b.fsMs - a.fsMs);
       return st.length ? Number((60000 / mean(st)).toFixed(1)) : undefined;
     };
     out.push({ key: 'cadence', unit: 'spm', value: Number(c.toFixed(1)), perStride: perStep, left: byFoot('L'), right: byFoot('R') });

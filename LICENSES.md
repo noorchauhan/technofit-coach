@@ -34,3 +34,9 @@ Rule: Apache-2.0, MIT or BSD only for models and libraries (CLAUDE.md rule 13). 
 The fonts are named by the design brief (`design/README.md`) and self-hosted as the build plan requires. OFL-1.1 is a permissive font licence that allows bundling and redistribution with software; it is recorded here because it is not one of the three code licences in rule 13.
 
 Development-only tools (TypeScript, Vite, Vitest, ESLint, Prettier, Playwright, drizzle-kit, tsx, concurrently) are MIT or Apache-2.0 and are not shipped to users.
+
+## Test data
+
+| Data | Licence | Where |
+| --- | --- | --- |
+| Zenodo record 19720803, “A Synchronized Dual-System Marker-based and Markerless Motion Capture Dataset for Gait and Fundamental Fitness Activities” (two 15 s excerpts of side-view phone keypoints) | CC BY 4.0 (attribution in the fixture README) | `packages/biomech/test/fixtures/zenodo-*.json` (tests only; not shipped) |

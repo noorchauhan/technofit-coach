@@ -91,31 +91,51 @@ export function overall(checks: QualityCheck[]): QualityReport['overall'] {
 }
 
 /**
- * Running, not walking: walking has double support (both feet on the ground at once); running has flight.
- * Share of frames with both feet's lowest points within 4 cm of their ground level. Above 15% reads as walking.
+ * Running, not walking. In running the pelvis is lowest at midstance, when the swinging foot passes the planted
+ * one (feet closest together), so pelvis height and the horizontal gap between the ankles rise and fall together.
+ * In walking the pelvis is highest at midstance (inverted pendulum), so they move in opposite phase.
+ * Needs only hips and ankles, which phone pose tracks reliably. Tuned on real phone keypoints (Zenodo 19720803,
+ * CC BY 4.0): 6 runners at 8 km/h scored +0.32 to +0.88, the same 6 walking at 2 and 5 km/h scored -0.11 to -0.82.
+ * A foot-height double-support test was tried first and failed on real video in both directions (docs/DECISIONS.md).
  */
-export function runningCheck(sig: Signals): QualityCheck {
-  const gate = 0.04 / sig.mPerPx;
-  const low = (h: number, t: number) => {
-    const a = sig.evt[h].y,
-      b = sig.evt[t].y;
-    const v = a.map((y, i) => (Number.isFinite(y) && Number.isFinite(b[i]) ? Math.min(y, b[i]) : Number.isFinite(y) ? y : b[i]));
-    const fin = v.filter(Number.isFinite).sort((p, q) => p - q);
-    const g = fin.length ? fin[Math.floor(0.05 * (fin.length - 1))] : NaN;
-    return v.map((y) => y - g);
-  };
-  const L = low(KP.L_HEEL, KP.L_TOE),
-    R = low(KP.R_HEEL, KP.R_TOE);
-  let both = 0,
+export const WALKING_PHASE_THRESHOLD = 0.1;
+
+export function gaitPhaseCorrelation(sig: Signals): number {
+  const E = sig.evt;
+  const hipY = E[KP.L_HIP].y.map((v, i) => (v + E[KP.R_HIP].y[i]) / 2);
+  const gap = E[KP.L_ANKLE].x.map((v, i) => Math.abs(v - E[KP.R_ANKLE].x[i]));
+  const w = Math.max(2, Math.round(sig.fs * 0.6));
+  const detrend = (x: number[]) =>
+    x.map((v, i) => {
+      let s = 0,
+        n = 0;
+      for (let j = Math.max(0, i - w); j <= Math.min(x.length - 1, i + w); j++)
+        if (Number.isFinite(x[j])) {
+          s += x[j];
+          n++;
+        }
+      return n ? v - s / n : NaN;
+    });
+  const a = detrend(hipY),
+    b = detrend(gap);
+  let sab = 0,
+    saa = 0,
+    sbb = 0,
     n = 0;
-  for (let i = 0; i < sig.n; i++) {
-    if (!Number.isFinite(L[i]) || !Number.isFinite(R[i])) continue;
+  for (let i = 0; i < a.length; i++) {
+    if (!Number.isFinite(a[i]) || !Number.isFinite(b[i])) continue;
+    sab += a[i] * b[i];
+    saa += a[i] * a[i];
+    sbb += b[i] * b[i];
     n++;
-    if (L[i] < gate && R[i] < gate) both++;
   }
-  const r = n ? both / n : 0;
-  const pct = Math.round(r * 100);
-  if (n > 20 && r > 0.15)
-    return { key: 'running', status: 'fail', value: pct, message: `Both feet were on the ground together in ${pct}% of frames, which looks like walking. Film the athlete running.` };
-  return { key: 'running', status: 'pass', value: pct, message: 'Running gait (flight phase seen).' };
+  return n > 20 && saa > 0 && sbb > 0 ? sab / Math.sqrt(saa * sbb) : NaN;
+}
+
+export function runningCheck(sig: Signals): QualityCheck {
+  const r = gaitPhaseCorrelation(sig);
+  const v = Number.isFinite(r) ? Number(r.toFixed(2)) : undefined;
+  if (Number.isFinite(r) && r < WALKING_PHASE_THRESHOLD)
+    return { key: 'running', status: 'fail', value: v, message: 'This looks like walking: the hips rise as each foot passes under the body. Film the athlete running.' };
+  return { key: 'running', status: 'pass', value: v, message: 'Running gait.' };
 }

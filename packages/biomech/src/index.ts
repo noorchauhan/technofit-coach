@@ -54,6 +54,14 @@ export type { SynthOptions, SynthResult, SynthTruth } from './synth/gait';
 export * as filters from './filters';
 export * as angles from './angles';
 
+function safeOchySteps(sig: Signals): Step[] | undefined {
+  try {
+    return detectSideEventsOchy(sig).steps;
+  } catch {
+    return undefined;
+  }
+}
+
 function emptyResult(view: AnalyseOptions['view'], fps: number, checks: QualityCheck[], blocked: string): AnalysisResult {
   return {
     engineVersion: ENGINE_VERSION,
@@ -105,14 +113,24 @@ export function analyse(frames: Frame[], athlete: AthleteInput, bands: Band[], o
   }
   const strideCount = Math.floor(steps.length / 2);
   const sc = strideCheck(strideCount);
-  const run = feet.status !== 'fail' ? runningCheck(sig) : null;
+  const run = view === 'side' ? runningCheck(sig) : null;
   const checks = [fr, pc, feet, cam, shake, sc, multi, ...(run ? [run] : [])];
   if (run?.status === 'fail') return { ...emptyResult(view, fps, checks, run.message), strideCount };
   if (sc.status === 'fail') return { ...emptyResult(view, fps, checks, sc.message), strideCount };
 
   const raw: RawMetric[] =
     view === 'side'
-      ? sideMetrics({ sig, steps, surface, heightCm: athlete.heightCm, speedKmh: athlete.speedKmh, feetVisible: feet.status !== 'fail' })
+      ? sideMetrics({
+          sig,
+          steps,
+          surface,
+          heightCm: athlete.heightCm,
+          speedKmh: athlete.speedKmh,
+          feetVisible: feet.status !== 'fail',
+          // cadence from Ochy's pelvis-based steps: on real phone keypoints it matched marker cadence
+          // with MAE 0.37 spm vs 0.79 for foot-based steps (docs/DECISIONS.md)
+          cadenceSteps: options.eventMethod === 'ochy' ? steps : safeOchySteps(sig),
+        })
       : backMetrics(sig, steps);
 
   const speedKmh = raw.find((m) => m.key === 'speed')?.value ?? athlete.speedKmh;
