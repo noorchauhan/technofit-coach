@@ -262,6 +262,9 @@ export const insightOutput = z.object({
 });
 export type InsightOutput = z.infer<typeof insightOutput>;
 
+/** POST /api/analyses/:id/insights. `regenerate` only replaces rule-based notes; AI notes are never rewritten. */
+export const insightRequestBody = z.object({ regenerate: z.boolean().optional() });
+
 export const insightRecord = z.object({
   source: z.enum(['llm', 'rules']),
   output: insightOutput,

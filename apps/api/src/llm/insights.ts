@@ -2,7 +2,7 @@
  * Insights service: build input -> cache -> provider (one retry with validation errors) -> server checks
  * -> rule-based fallback. Invalid LLM output is never stored.
  */
-import { and, desc, eq, lt } from 'drizzle-orm';
+import { and, desc, eq, lt, ne } from 'drizzle-orm';
 import { z } from 'zod';
 import {
   buildInsightInput,
@@ -59,6 +59,27 @@ export function recordFromRow(r: InsightRow, cached: boolean): InsightRecord {
 export async function latestInsight(deps: Deps, analysisId: string): Promise<InsightRecord | null> {
   const r = (await deps.db.select().from(insights).where(eq(insights.analysisId, analysisId)).orderBy(desc(insights.createdAt)).limit(1))[0];
   return r ? recordFromRow(r, true) : null;
+}
+
+/**
+ * Coaching notes are written once per analysis and stored. Every later request returns the stored notes:
+ * changing the model, the drill library or the API key never rewrites them, and opening a report never
+ * calls the AI again. The one exception is an explicit request to replace rule-based notes with AI notes
+ * (`regenerate`); AI-written notes are never rewritten. Concurrent requests for the same analysis share
+ * one generation, so two tabs cannot both call the AI.
+ */
+const inflight = new Map<string, Promise<InsightRecord>>();
+
+export function ensureInsight(deps: Deps, a: AnalysisRow, athlete: AthleteRow, opts: { regenerate?: boolean } = {}): Promise<InsightRecord> {
+  const running = inflight.get(a.id);
+  if (running) return running;
+  const job = (async () => {
+    const stored = await latestInsight(deps, a.id);
+    if (stored && !(opts.regenerate && stored.source === 'rules')) return stored;
+    return generateInsight(deps, a, athlete);
+  })().finally(() => inflight.delete(a.id));
+  inflight.set(a.id, job);
+  return job;
 }
 
 export async function buildInputFor(deps: Deps, a: AnalysisRow, athlete: AthleteRow): Promise<InsightInput> {
@@ -193,6 +214,8 @@ async function store(
     createdAt: deps.now(),
   };
   await deps.db.insert(insights).values(row);
+  // one stored record per analysis: drop any earlier notes (e.g. rule-based notes replaced by AI notes)
+  await deps.db.delete(insights).where(and(eq(insights.analysisId, analysisId), ne(insights.id, row.id)));
   await deps.db.update(analyses).set({ promptVersion: PROMPT_VERSION }).where(eq(analyses.id, analysisId));
   return recordFromRow(row, false);
 }

@@ -164,3 +164,64 @@ describe('insights', () => {
     expect(p.calls[0].input.previous?.date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   });
 });
+
+describe('coaching notes are written once per analysis', () => {
+  const post = (json: unknown = {}) => t.req('POST', `/api/analyses/${analysisId}/insights`, { cookie: coach.cookie, json });
+  const rows = () => (t.sqlite.prepare('SELECT source FROM insights WHERE analysis_id = ?').all(analysisId) as { source: string }[]);
+
+  it('a failing AI is called once, not on every report open', async () => {
+    await setModel();
+    const p = mockProvider([() => new Error('provider down')]);
+    t.mock.provider = p;
+    const first = await (await post()).json();
+    expect(first.source).toBe('rules');
+    const callsAfterFirst = p.calls.length; // one generation (with its single retry)
+    for (let i = 0; i < 5; i++) expect((await (await post()).json()).cached).toBe(true);
+    expect(p.calls.length).toBe(callsAfterFirst);
+    expect(rows()).toHaveLength(1);
+  });
+
+  it('concurrent requests share one generation', async () => {
+    await setModel();
+    const p = mockProvider([validFor]);
+    t.mock.provider = p;
+    const results = await Promise.all([post(), post(), post()].map(async (r) => (await r).json()));
+    expect(p.calls.length).toBe(1);
+    expect(new Set(results.map((r) => r.createdAt)).size).toBe(1);
+    expect(rows()).toHaveLength(1);
+  });
+
+  it('changing the model or provider does not rewrite stored notes', async () => {
+    await setModel('model/a');
+    const p = mockProvider([validFor]);
+    t.mock.provider = p;
+    const first = await (await post()).json();
+    await setModel('model/b');
+    const again = await (await post()).json();
+    expect(again).toMatchObject({ cached: true, model: 'model/a', createdAt: first.createdAt });
+    expect(p.calls.length).toBe(1);
+  });
+
+  it('an explicit regenerate replaces rule-based notes with AI notes once, keeping one record', async () => {
+    const rules = await (await post()).json(); // no key yet: rule-based
+    expect(rules.source).toBe('rules');
+    await setModel();
+    const p = mockProvider([validFor]);
+    t.mock.provider = p;
+    expect((await (await post()).json()).source).toBe('rules'); // plain open: still the stored notes
+    expect(p.calls.length).toBe(0);
+    const ai = await (await post({ regenerate: true })).json();
+    expect(ai.source).toBe('llm');
+    expect(rows()).toEqual([{ source: 'llm' }]);
+  });
+
+  it('AI-written notes are never regenerated, even when asked', async () => {
+    await setModel();
+    const p = mockProvider([validFor]);
+    t.mock.provider = p;
+    await post();
+    const again = await (await post({ regenerate: true })).json();
+    expect(again.cached).toBe(true);
+    expect(p.calls.length).toBe(1);
+  });
+});

@@ -99,7 +99,9 @@ export const api = {
   analysis: (id: string) => request(`/api/analyses/${encodeURIComponent(id)}`, S.analysisDetail),
   deleteAnalysis: (id: string) => request(`/api/analyses/${encodeURIComponent(id)}`, null, { method: 'DELETE' }),
   keypoints: (url: string) => request(url, S.keypointsFile),
-  insights: (id: string) => request(`/api/analyses/${encodeURIComponent(id)}/insights`, S.insightRecord, { method: 'POST', body: {} }),
+  /** Returns the stored coaching notes; the server writes them only once per analysis. */
+  insights: (id: string, regenerate = false) =>
+    request(`/api/analyses/${encodeURIComponent(id)}/insights`, S.insightRecord, { method: 'POST', body: regenerate ? { regenerate: true } : {} }),
   share: (id: string, days: 1 | 7 | 14 | 30) =>
     request(`/api/analyses/${encodeURIComponent(id)}/share`, S.createShareResponse, { method: 'POST', body: { days } }),
   sharedReport: (token: string) => request(`/api/share/${encodeURIComponent(token)}`, S.sharedReport),

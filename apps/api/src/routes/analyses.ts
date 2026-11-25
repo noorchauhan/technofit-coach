@@ -2,13 +2,13 @@ import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { eq } from 'drizzle-orm';
 import { gzipSync, gunzipSync } from 'node:zlib';
-import { createAnalysisBody, createShareBody, keypointsFile, keyframeLabel } from '@stridewise/shared';
+import { createAnalysisBody, createShareBody, insightRequestBody, keypointsFile, keyframeLabel } from '@stridewise/shared';
 import type { AppEnv, Deps } from '../context';
 import { analyses, shareLinks } from '../db/schema';
 import { body, HttpError, newId, newToken, notFound, parseJson, sha256 } from '../util';
 import { requireUser } from '../auth/middleware';
 import { ownAnalysis, ownAthlete, removeAnalysis, storedKeyframes, toDetail } from '../analysisView';
-import { generateInsight } from '../llm/insights';
+import { ensureInsight } from '../llm/insights';
 import { audit } from '../audit';
 import { TooLargeError } from '../storage';
 
@@ -150,10 +150,12 @@ analysesRoute.get('/:id/video', async (c) => {
   return new Response(s.stream, { headers: { 'content-type': 'video/mp4', 'content-length': String(s.size) } });
 });
 
+// Returns the stored coaching notes; writes them only if this analysis has none yet (see ensureInsight).
 analysesRoute.post('/:id/insights', async (c) => {
   const deps = c.get('deps');
   const { a, athlete } = await ownAnalysis(deps, c.get('user').id, c.req.param('id'));
-  return c.json(await generateInsight(deps, a, athlete));
+  const b = await body(c, insightRequestBody);
+  return c.json(await ensureInsight(deps, a, athlete, { regenerate: b.regenerate === true }));
 });
 
 analysesRoute.post('/:id/share', async (c) => {

@@ -102,11 +102,11 @@ export function ReportPage() {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const requested = useRef<string | null>(null);
 
-  const loadInsight = useCallback(async () => {
+  const loadInsight = useCallback(async (regenerate = false) => {
     setInsightLoading(true);
     setInsightError(null);
     try {
-      setInsight(await api.insights(id));
+      setInsight(await api.insights(id, regenerate));
     } catch (e) {
       setInsightError(errorMessage(e));
     } finally {
@@ -190,7 +190,8 @@ export function ReportPage() {
           insight={insight}
           insightLoading={insightLoading}
           insightError={insightError}
-          onRetryInsight={loadInsight}
+          onRetryInsight={() => loadInsight()}
+          onTryAi={() => loadInsight(true)}
           metricHref={(k) => `/analyses/${d.id}/metric/${k}`}
           athleteFirst={firstName(d.athlete.name)}
         />

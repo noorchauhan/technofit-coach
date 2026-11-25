@@ -52,6 +52,7 @@ export function FocusCard({
   onRetry,
   drillsCount,
   athleteFirst,
+  onTryAi,
 }: {
   insight: InsightRecord | null;
   loading: boolean;
@@ -59,6 +60,8 @@ export function FocusCard({
   onRetry?: () => void;
   drillsCount: number;
   athleteFirst?: string;
+  /** rule-based notes only: one manual attempt at AI notes (AI notes are never rewritten) */
+  onTryAi?: () => void;
 }) {
   const o = insight?.output;
   return (
@@ -117,6 +120,14 @@ export function FocusCard({
             {insight?.source === 'llm' ? 'Written by AI from the measurements below.' : 'Written from the reference ranges for the measurements below.'} Not
             medical advice{athleteFirst ? '' : ''}.
           </p>
+          {insight?.source === 'rules' && onTryAi && (
+            <div className="row no-print">
+              <button type="button" className="btn btn-quiet" onClick={onTryAi} disabled={loading}>
+                {loading ? 'Writing…' : 'Try AI-written notes'}
+              </button>
+              <span className="small">Notes are written once and kept. This asks the AI once.</span>
+            </div>
+          )}
           {drillsCount > 0 && (
             <a className="btn btn-primary no-print" href="#drills" style={{ alignSelf: 'flex-start' }}>
               See the {drillsCount} drill{drillsCount > 1 ? 's' : ''}
@@ -189,6 +200,7 @@ export function ReportBody({
   onRetryInsight,
   metricHref,
   athleteFirst,
+  onTryAi,
 }: {
   d: Detailish;
   keypointsUrl: string | null;
@@ -199,6 +211,7 @@ export function ReportBody({
   onRetryInsight?: () => void;
   metricHref?: (key: string) => string;
   athleteFirst?: string;
+  onTryAi?: () => void;
 }) {
   const { kp, err } = useKeypoints(keypointsUrl);
   const drills = chooseDrills(d, insight);
@@ -218,6 +231,7 @@ export function ReportBody({
           onRetry={onRetryInsight}
           drillsCount={drills.length}
           athleteFirst={athleteFirst}
+          onTryAi={onTryAi}
         />
       </section>
       {d.quality.checks.some((c) => c.status !== 'pass') && (
