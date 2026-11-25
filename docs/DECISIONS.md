@@ -94,3 +94,4 @@ The reference bands are starting defaults, not clinical cut-offs. Have a physiot
 - **Insights load on first open** of a report (POST, then cached server-side). Coaches never trigger the LLM by accident on list screens.
 - **Lab and labelling tools** (`/lab`, `/lab/label`) work without an account and save nothing to the server. They use the default reference ranges unless a coach is signed in.
 - **Fonts** are OFL-1.1 (see LICENSES.md). They are named by the design brief, and OFL is a permissive font licence.
+- **Analysis length cap.** Only the first 20 s of a clip are analysed (the protocol asks for 8–15 s). `/lab` has a "seconds to analyse" field. A 70 s clip otherwise ran for over an hour on a machine without GPU inference.

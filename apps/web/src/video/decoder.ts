@@ -22,7 +22,11 @@ export type DecodeOptions = {
   signal?: AbortSignal;
   onInfo?: (info: DecodeInfo) => void;
   forceFallback?: boolean;
+  /** analyse at most this many seconds from the start (default 20; the protocol asks for 8 to 15) */
+  maxDurationS?: number;
 };
+
+export const DEFAULT_MAX_DURATION_S = 20;
 
 const abortErr = () => new DOMException('Analysis cancelled', 'AbortError');
 
@@ -129,16 +133,18 @@ async function decodeWebCodecs(file: Blob, onFrame: (f: DecodedFrame) => Promise
   if (!support.supported) throw new Error(`This browser can’t decode ${track.codec}`);
 
   const { width, height } = outSize(codedW, codedH, rotation, maxLong);
-  const sorted = samples.slice().sort((a, b) => a.cts - b.cts);
-  const t0 = sorted[0].cts / sorted[0].timescale;
+  const sortedAll = samples.slice().sort((a, b) => a.cts - b.cts);
+  const t0 = sortedAll[0].cts / sortedAll[0].timescale;
+  const maxS = opts.maxDurationS ?? DEFAULT_MAX_DURATION_S;
+  const sorted = sortedAll.filter((s) => s.cts / s.timescale - t0 <= maxS);
   const durS = (sorted[sorted.length - 1].cts - sorted[0].cts) / sorted[0].timescale;
   const info: DecodeInfo = {
     method: 'webcodecs',
     width,
     height,
     durationMs: durS * 1000,
-    frameCount: samples.length,
-    nominalFps: samples.length > 1 ? (samples.length - 1) / Math.max(durS, 1e-6) : null,
+    frameCount: sorted.length,
+    nominalFps: sorted.length > 1 ? (sorted.length - 1) / Math.max(durS, 1e-6) : null,
     rotation,
     codec: track.codec,
   };
@@ -152,6 +158,10 @@ async function decodeWebCodecs(file: Blob, onFrame: (f: DecodedFrame) => Promise
     output: (frame) => {
       pending++;
       const tMs = (frame.timestamp / 1e6 - t0) * 1000;
+      if (tMs > maxS * 1000 + 1) {
+        frame.close();
+        return;
+      }
       const i = index++;
       chain = chain
         .then(async () => {
@@ -179,6 +189,7 @@ async function decodeWebCodecs(file: Blob, onFrame: (f: DecodedFrame) => Promise
   decoder.configure(config);
   for (const s of samples) {
     if (opts.signal?.aborted) break;
+    if (s.cts / s.timescale - t0 > maxS + 1) continue; // decode order: keep a little slack for reordered frames
     if (failure) break;
     while ((decoder.decodeQueueSize > 8 || pending > 6) && !failure && !opts.signal?.aborted) await new Promise((r) => setTimeout(r, 4));
     decoder.decode(
@@ -252,8 +263,9 @@ async function decodeVideoElement(file: Blob, onFrame: (f: DecodedFrame) => Prom
     video.currentTime = 0;
     await once(video, 'seeked').catch(() => undefined);
     const { width, height } = outSize(video.videoWidth, video.videoHeight, 0, maxLong);
-    const durationMs = video.duration * 1000;
-    const total = Math.floor((video.duration * fps) + 0.5);
+    const durS = Math.min(video.duration, opts.maxDurationS ?? DEFAULT_MAX_DURATION_S);
+    const durationMs = durS * 1000;
+    const total = Math.floor(durS * fps + 0.5);
     const info: DecodeInfo = { method: 'video-element', width, height, durationMs, frameCount: total, nominalFps: fps, rotation: 0, codec: 'browser' };
     opts.onInfo?.(info);
     const hasRvfc = 'requestVideoFrameCallback' in video;

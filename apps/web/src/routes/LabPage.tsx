@@ -23,6 +23,7 @@ export default function LabPage() {
   const { user } = useAuth();
   const [height, setHeight] = useState('175');
   const [speed, setSpeed] = useState('10');
+  const [seconds, setSeconds] = useState('15');
   const [view, setView] = useState<'side' | 'back'>('side');
   const [surface, setSurface] = useState<'treadmill' | 'overground'>('treadmill');
   const [model, setModel] = useState<'full' | 'lite'>('full');
@@ -54,6 +55,7 @@ export default function LabPage() {
         speedKmh: Number(speed) || undefined,
         bands,
         model,
+        maxDurationS: Number(seconds) || undefined,
         signal: ctrl.signal,
         onProgress: setProgress,
         onLive: setLive,
@@ -87,6 +89,7 @@ export default function LabPage() {
           <div className="form-grid">
             <Field label="Runner height, cm" inputMode="decimal" value={height} onChange={(e) => setHeight(e.target.value)} />
             <Field label="Speed, km/h" inputMode="decimal" value={speed} onChange={(e) => setSpeed(e.target.value)} />
+            <Field label="Seconds to analyse, from the start" inputMode="decimal" value={seconds} onChange={(e) => setSeconds(e.target.value)} />
           </div>
           <div className="row" style={{ alignItems: 'flex-start', gap: 'var(--space-6)' }}>
             <Segmented label="View" value={view} onChange={setView} options={[{ value: 'side', label: 'Side' }, { value: 'back', label: 'Back' }]} />

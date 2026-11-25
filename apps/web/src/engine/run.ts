@@ -35,6 +35,7 @@ export type RunInput = {
   speedKmh?: number;
   bands: Band[];
   model?: 'full' | 'lite';
+  maxDurationS?: number;
   signal?: AbortSignal;
   onProgress?: (p: Progress) => void;
   onLive?: (f: LiveFrame) => void;
@@ -146,6 +147,7 @@ export async function runAnalysis(inp: RunInput): Promise<RunOutput> {
       },
       {
         signal: inp.signal,
+        maxDurationS: inp.maxDurationS,
         onInfo: (i) => {
           info = i;
           width = i.width;

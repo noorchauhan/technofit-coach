@@ -22,7 +22,8 @@
 - `apps/web/src/workers/pose.worker.ts` + `engine/pose.ts`: MediaPipe Pose Landmarker (full or lite), GPU then CPU delegate, main-thread fallback, two poses for the multiple-people check.
 - `engine/run.ts`: decode → pose → `analyse()` → keyframe stills, with live progress and skeleton.
 - `/lab`: pick a video or keypoints file, watch the skeleton draw, see metrics, quality and raw events, download keypoints and result JSON.
-- Pending: the gate needs three real side-view clips (60 fps+) with manual step counts. A public-domain NASA treadmill clip (ISS, Wikimedia Commons) was used as a smoke test of the real-video path; see the note under Phase 6.
+- Pending: the gate needs three real side-view clips (60 fps+) with manual step counts.
+- Real-video smoke test (`LAB_CLIP=… pnpm e2e e2e/lab-video.spec.ts --project desktop`) on a public-domain NASA treadmill clip (ISS, Wikimedia Commons, WebM): mp4box rejected the WebM as expected; the `<video>` fallback decoded 235 frames at a measured 59 fps; the pose worker ran MediaPipe (GPU delegate) in the production build under the CSP with no page errors; the engine correctly blocked the result (0 strides: the clip is not a usable side-view gait capture). The pipeline works mechanically. Accuracy still needs proper clips. In headless Chromium without GPU, pose runs at about 1 frame/s, so clips are capped at 20 s.
 
 ## Phase 3 — Accounts (done)
 

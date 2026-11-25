@@ -15,6 +15,7 @@ test('lab analyses a real clip end to end', async ({ page }) => {
   page.on('console', (m) => logs.push(`${m.type()}: ${m.text()}`));
   page.on('pageerror', (e) => logs.push(`pageerror: ${e.message}`));
   await page.goto('/lab');
+  await page.getByLabel('Seconds to analyse, from the start').fill(process.env.LAB_SECONDS ?? '4');
   await page.locator('input[type=file][accept="video/*"]').setInputFiles(clip!);
   await expect(page.getByRole('heading', { name: 'Result' })).toBeVisible({ timeout: 14 * 60_000 });
   const summary = await page.locator('main .card').filter({ hasText: 'Result' }).locator('p.mono').first().innerText();

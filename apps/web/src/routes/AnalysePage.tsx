@@ -290,7 +290,7 @@ export default function AnalysePage() {
                     <input ref={fileInput} type="file" accept="video/*,.mov,.mp4,.m4v" hidden onChange={(e) => pickFile(e.target.files?.[0])} data-testid="video-input" />
                     <input ref={recordInput} type="file" accept="video/*" capture="environment" hidden onChange={(e) => pickFile(e.target.files?.[0])} />
                     <input ref={kpInput} type="file" accept="application/json,.json" hidden onChange={(e) => pickKeypoints(e.target.files?.[0])} data-testid="keypoints-input" />
-                    <span className="small">MP4 or MOV, 8 to 15 seconds. The video is analysed on this device and is not uploaded.</span>
+                    <span className="small">MP4 or MOV, 8 to 15 seconds. Only the first 20 seconds are analysed. The video is analysed on this device and is not uploaded.</span>
                     <button type="button" className="link-btn small" onClick={() => kpInput.current?.click()}>
                       Or import a keypoints file from the lab
                     </button>
