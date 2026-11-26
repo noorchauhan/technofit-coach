@@ -76,6 +76,11 @@ export const api = {
     request(`/api/admin/users/${encodeURIComponent(id)}`, S.patchUserResponse, { method: 'PATCH', body: { action } }),
   adminBands: () => request('/api/admin/bands', z.array(S.band)),
   activity: () => request('/api/admin/activity', z.object({ usage: z.array(z.record(z.string(), z.any())), events: z.array(z.record(z.string(), z.any())) })),
+  athleteShares: (id: string) =>
+    request(
+      `/api/athletes/${encodeURIComponent(id)}/shares`,
+      z.array(z.object({ id: z.string(), analysisId: z.string(), createdAt: z.number(), expiresAt: z.number(), runAt: z.number(), view: z.string() })),
+    ),
   shares: (id: string) => request(`/api/analyses/${encodeURIComponent(id)}/shares`, z.array(z.object({ id: z.string(), createdAt: z.number(), expiresAt: z.number() }))),
   revokeShare: (id: string, shareId: string) => request(`/api/analyses/${encodeURIComponent(id)}/shares/${encodeURIComponent(shareId)}`, null, { method: 'DELETE' }),
   putBands: (bands: S.BandRow[]) => request('/api/admin/bands', z.array(S.band), { method: 'PUT', body: { bands } }),

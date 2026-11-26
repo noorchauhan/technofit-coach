@@ -164,6 +164,17 @@ export function AthleteFormPage() {
             </Link>
           </div>
         </form>
+        {editing && id && (
+          <section className="card card-gap">
+            <h2 className="heading">Their data</h2>
+            <p className="small">Everything held about this athlete, as a file, for a data request.</p>
+            <div>
+              <a href={`/api/athletes/${encodeURIComponent(id)}/export`} download className="btn">
+                Download data
+              </a>
+            </div>
+          </section>
+        )}
         {editing && (
           <section className="card card-gap">
             <h2 className="heading">Delete athlete</h2>

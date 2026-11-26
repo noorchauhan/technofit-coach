@@ -211,3 +211,38 @@
 .scrubber .s-tick {
   top: 16px;
 }
+
+/* ================= athlete page (screen C) ================= */
+.athlete-page {
+  gap: var(--space-6);
+}
+.athlete-name {
+  margin: 0;
+  font: var(--text-display);
+  font-size: 44px;
+  line-height: 44px;
+  overflow-wrap: anywhere;
+}
+.athlete-page .mono {
+  color: var(--ink-muted);
+}
+.working-on {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.working-on .heading,
+.working-on p {
+  margin: 0;
+}
+.two-buttons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-2);
+}
+.two-buttons .btn {
+  justify-content: center;
+}
+.shares-panel {
+  padding: var(--space-2) 0 var(--space-4);
+}

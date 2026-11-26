@@ -140,6 +140,20 @@ athletesRoute.get('/:id/export', async (c) => {
   return c.json(data);
 });
 
+/** All share links that still work for this athlete's runs (screen C, "Shared links"). Tokens are never shown. */
+athletesRoute.get('/:id/shares', async (c) => {
+  const deps = c.get('deps');
+  const a = await ownAthlete(deps, c.get('user').id, c.req.param('id'));
+  const rows = deps.sqlite
+    .prepare(
+      `SELECT s.id, s.analysis_id AS analysisId, s.created_at AS createdAt, s.expires_at AS expiresAt, n.created_at AS runAt, n.view
+       FROM share_links s JOIN analyses n ON n.id = s.analysis_id
+       WHERE n.athlete_id = ? AND s.expires_at > ? ORDER BY s.created_at DESC`,
+    )
+    .all(a.id, deps.now());
+  return c.json(rows);
+});
+
 athletesRoute.get('/:id/analyses', async (c) => {
   const deps = c.get('deps');
   const a = await ownAthlete(deps, c.get('user').id, c.req.param('id'));

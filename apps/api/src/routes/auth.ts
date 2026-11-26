@@ -14,7 +14,7 @@ import { audit } from '../audit';
 
 export const auth = new Hono<AppEnv>();
 
-const INVALID = 'Invalid email or password';
+const INVALID = 'Wrong username, email or password';
 
 auth.post('/login', async (c) => {
   const deps = c.get('deps');

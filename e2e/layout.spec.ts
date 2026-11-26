@@ -59,4 +59,13 @@ test('run tabs: summary fits, every tab passes the layout checks', async ({ page
     await page.waitForTimeout(300);
     await expectGoodLayout(page, tab);
   }
+
+  // screen C: the athlete page with one run; Compare needs two runs of the same view
+  const athleteUrl = await page.locator('a[aria-label^="Back to"]').first().getAttribute('href');
+  await page.goto(athleteUrl!);
+  await expect(page.getByRole('heading', { level: 1, name: 'Layout Runner' })).toBeVisible();
+  await expect(page.getByText('Working on')).toBeVisible();
+  await expect(page.getByRole('link', { name: /· latest/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Compare runs' })).toBeDisabled();
+  await expectGoodLayout(page, 'athlete');
 });

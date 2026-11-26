@@ -73,3 +73,19 @@ describe('admin activity and range history', () => {
     expect(rows.at(-1)!.id).toBe('cadence:side');
   });
 });
+
+describe('athlete share links (screen C)', () => {
+  it('lists the working links across the athlete\'s runs; another coach gets 404', async () => {
+    const a = await t.coach('Coach A', 'a@example.test');
+    const b = await t.coach('Coach B', 'b@example.test');
+    const athleteId = (await t.athlete(a.cookie)).id;
+    const r1 = await t.analysis(a.cookie, athleteId);
+    const r2 = await t.analysis(a.cookie, athleteId);
+    await t.req('POST', `/api/analyses/${r1.id}/share`, { cookie: a.cookie, json: { days: 7 } });
+    await t.req('POST', `/api/analyses/${r2.id}/share`, { cookie: a.cookie, json: { days: 1 } });
+    const list = await (await t.req('GET', `/api/athletes/${athleteId}/shares`, { cookie: a.cookie })).json();
+    expect(list).toHaveLength(2);
+    expect(list[0]).not.toHaveProperty('token');
+    expect((await t.req('GET', `/api/athletes/${athleteId}/shares`, { cookie: b.cookie })).status).toBe(404);
+  });
+});
