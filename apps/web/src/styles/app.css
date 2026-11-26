@@ -1201,14 +1201,14 @@ details summary {
   align-items: center;
   gap: var(--space-2);
 }
-.overlay-bar .seg {
+.overlay-bar .overlay-seg {
   display: inline-flex;
   padding: 3px;
   gap: 2px;
   border: 1px solid var(--ink-muted);
   border-radius: var(--radius-pill);
 }
-.overlay-bar .seg button,
+.overlay-bar .overlay-seg button,
 .overlay-bar .toggle {
   min-height: 44px;
   padding: 0 16px;
@@ -1221,7 +1221,7 @@ details summary {
   cursor: pointer;
   transition: background-color 160ms ease-out, color 160ms ease-out, transform 120ms ease-out;
 }
-.overlay-bar .seg button[aria-pressed='true'] {
+.overlay-bar .overlay-seg button[aria-pressed='true'] {
   background: var(--volt);
   color: var(--ink);
 }
@@ -1282,6 +1282,15 @@ details summary {
 .overlay-legend .sw-ground {
   height: 8px;
   background: radial-gradient(ellipse at center, var(--volt), transparent 70%);
+}
+@media (hover: hover) and (pointer: fine) {
+  .overlay-bar .overlay-seg button:not([aria-pressed='true']):hover,
+  .overlay-bar .toggle:not(:disabled):hover {
+    background: color-mix(in srgb, var(--chalk) 12%, transparent);
+  }
+}
+@media print {
+  .overlay-bar { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .overlay-bar button { transition: none; }

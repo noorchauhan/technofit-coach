@@ -175,7 +175,7 @@ export function SkeletonStage({
         </div>
       )}
       <div className="overlay-bar" role="toolbar" aria-label="What is drawn on the video">
-        <div className="seg" role="group" aria-label="Figure">
+        <div className="overlay-seg" role="group" aria-label="Figure">
           {(
             [
               ['body', 'Body'],
