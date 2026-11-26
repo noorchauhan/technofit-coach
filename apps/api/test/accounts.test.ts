@@ -25,7 +25,7 @@ describe('weak passwords', () => {
 describe('set password after a one-time password', () => {
   it('needs no retype of the one-time password in the fresh session, but does need it later', async () => {
     const admin = await t.adminCookie();
-    const created = await (await t.req('POST', '/api/admin/users', { cookie: admin, json: { name: 'New Coach', email: 'new@example.test' } })).json();
+    const created = await (await t.req('POST', '/api/admin/users', { cookie: admin, json: { name: 'New Coach', username: 'newcoach', email: 'new@example.test' } })).json();
     const login = await t.req('POST', '/api/auth/login', { json: { email: 'new@example.test', password: created.oneTimePassword } });
     const cookie = login.headers.get('set-cookie')!.split(';')[0];
     const ok = await t.req('POST', '/api/auth/change-password', { cookie, json: { newPassword: 'a long new password' } });
@@ -56,5 +56,32 @@ describe('own profile', () => {
     expect(res.status).toBe(200);
     const { email } = await res.json();
     expect(email === null || /@/.test(email)).toBe(true);
+  });
+});
+
+describe('usernames', () => {
+  it('a coach needs a username, email is optional, and either signs in', async () => {
+    const admin = await t.adminCookie();
+    expect((await t.req('POST', '/api/admin/users', { cookie: admin, json: { name: 'No Username' } })).status).toBe(400);
+    const noEmail = await (await t.req('POST', '/api/admin/users', { cookie: admin, json: { name: 'Kai Track', username: 'Kai.Track' } })).json();
+    expect(noEmail.user.username).toBe('kai.track');
+    expect(noEmail.user.email).toBeNull();
+    expect((await t.req('POST', '/api/auth/login', { json: { login: 'KAI.TRACK', password: noEmail.oneTimePassword } })).status).toBe(200);
+    const withEmail = await (await t.req('POST', '/api/admin/users', { cookie: admin, json: { name: 'Mo Lane', username: 'mo.lane', email: 'mo@example.test' } })).json();
+    expect((await t.req('POST', '/api/auth/login', { json: { login: 'mo@example.test', password: withEmail.oneTimePassword } })).status).toBe(200);
+    expect((await t.req('POST', '/api/auth/login', { json: { login: 'mo.lane', password: withEmail.oneTimePassword } })).status).toBe(200);
+    // older clients still send the field as "email"
+    expect((await t.req('POST', '/api/auth/login', { json: { email: 'mo.lane', password: withEmail.oneTimePassword } })).status).toBe(200);
+  });
+
+  it('refuses a taken username, and a coach can change their own with the current password', async () => {
+    const admin = await t.adminCookie();
+    await t.req('POST', '/api/admin/users', { cookie: admin, json: { name: 'First', username: 'samename' } });
+    expect((await t.req('POST', '/api/admin/users', { cookie: admin, json: { name: 'Second', username: 'samename' } })).status).toBe(409);
+    const c = await t.coach('Coach Me', 'me@example.test');
+    expect((await t.req('PATCH', '/api/auth/me', { cookie: c.cookie, json: { username: 'samename', currentPassword: c.password } })).status).toBe(409);
+    expect((await t.req('PATCH', '/api/auth/me', { cookie: c.cookie, json: { username: 'fresh.name' } })).status).toBe(400);
+    const ok = await t.req('PATCH', '/api/auth/me', { cookie: c.cookie, json: { username: 'fresh.name', currentPassword: c.password } });
+    expect((await ok.json()).username).toBe('fresh.name');
   });
 });

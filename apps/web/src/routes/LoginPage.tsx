@@ -21,7 +21,7 @@ export function LoginPage() {
     e.preventDefault();
     setError(null);
     if (!email.trim() || !password) {
-      setError('Enter your email and password.');
+      setError('Enter your username or email, and your password.');
       return;
     }
     setBusy(true);
@@ -53,7 +53,17 @@ export function LoginPage() {
       <main className="login-main" id="main">
         <form className="login-form" onSubmit={submit} noValidate>
           <h1 className="title">Log in to your coach account</h1>
-          <Field label="Email" type="email" autoComplete="username" inputMode="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+          <Field
+            label="Username or email"
+            type="text"
+            autoComplete="username"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            required
+          />
           <Field
             label="Password"
             type="password"

@@ -69,7 +69,7 @@ export async function makeTestApp(envOverrides: Record<string, string> = {}) {
   /** Create a coach through the admin API, log in, change password; returns the coach's cookie and id. */
   async function coach(name: string, email: string) {
     const admin = await adminCookie();
-    const r = await req('POST', '/api/admin/users', { cookie: admin, json: { name, email } });
+    const r = await req('POST', '/api/admin/users', { cookie: admin, json: { name, email, username: `coach-${email.split('@')[0].toLowerCase().replace(/[^a-z0-9._-]/g, '')}` } });
     const created = (await r.json()) as { user: { id: string }; oneTimePassword: string };
     const { cookie } = await login(email, created.oneTimePassword);
     const newPassword = `${email}-pw-12345`;

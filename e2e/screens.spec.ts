@@ -20,7 +20,7 @@ test('capture screens', async ({ page }, info) => {
   const tag = `${p}-${Date.now()}`;
   await page.goto('/login');
   await shot(page, p, '01-login');
-  await page.getByLabel('Email').fill('admin@e2e.test');
+  await page.getByLabel('Username or email').fill('admin@e2e.test');
   await page.getByLabel('Password', { exact: true }).fill('e2e-initial-pass-123');
   await page.getByRole('button', { name: 'Log in' }).click();
   if (await page.waitForURL(/change-password/, { timeout: 4000 }).then(() => true).catch(() => false)) {
@@ -33,8 +33,9 @@ test('capture screens', async ({ page }, info) => {
     await page.getByRole('button', { name: 'Log in' }).click();
   }
   await expect(page).toHaveURL(/\/admin$/);
-  await page.getByLabel('Name').fill('Arjun Desai');
-  await page.getByLabel('Email').fill(`arjun-${tag}@club.test`);
+  await page.getByLabel('Name', { exact: true }).fill('Arjun Desai');
+  await page.getByLabel('Username', { exact: true }).fill(`arjun-${tag}`);
+  await page.getByLabel('Email (optional)').fill(`arjun-${tag}@club.test`);
   await page.getByRole('button', { name: 'Create account' }).click();
   const otp = (await page.getByTestId('one-time-password').innerText()).trim();
   await shot(page, p, '03-admin-coaches');
@@ -46,7 +47,8 @@ test('capture screens', async ({ page }, info) => {
   await shot(page, p, '06-admin-settings');
   await page.getByRole('button', { name: 'Log out' }).filter({ visible: true }).first().click();
 
-  await page.getByLabel('Email').fill(`arjun-${tag}@club.test`);
+  await page.getByLabel('Username', { exact: true }).fill(`arjun-${tag}`);
+  await page.getByLabel('Email (optional)').fill(`arjun-${tag}@club.test`);
   await page.getByLabel('Password', { exact: true }).fill(otp);
   await page.getByRole('button', { name: 'Log in' }).click();
   await page.getByLabel('New password', { exact: true }).fill('coach-pass-7890');
@@ -56,7 +58,7 @@ test('capture screens', async ({ page }, info) => {
   await shot(page, p, '07-athletes-empty');
   await page.getByRole('link', { name: 'Add athlete' }).first().click();
   await shot(page, p, '08-athlete-form');
-  await page.getByLabel('Name').fill('Riya Menon');
+  await page.getByLabel('Name', { exact: true }).fill('Riya Menon');
   await page.getByLabel('Height, cm').fill('165');
   await page.getByLabel('Typical easy pace, min:s per km').fill('5:30');
   await page.getByLabel('Goals').fill('First half marathon');

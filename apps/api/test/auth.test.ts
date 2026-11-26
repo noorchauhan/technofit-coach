@@ -119,7 +119,7 @@ describe('passwords never leak', () => {
   it('no password or hash appears in responses or logs', async () => {
     const spies = (['log', 'info', 'warn', 'error', 'debug'] as const).map((m) => vi.spyOn(console, m));
     const admin = await t.adminCookie();
-    const created = await t.req('POST', '/api/admin/users', { cookie: admin, json: { name: 'Arjun Desai', email: 'arjun@example.test' } });
+    const created = await t.req('POST', '/api/admin/users', { cookie: admin, json: { name: 'Arjun Desai', username: 'arjun', email: 'arjun@example.test' } });
     const { oneTimePassword } = (await created.json()) as { oneTimePassword: string };
     expect(oneTimePassword.length).toBeGreaterThanOrEqual(14);
     const list = await (await t.req('GET', '/api/admin/users', { cookie: admin })).text();

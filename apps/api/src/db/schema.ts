@@ -2,7 +2,10 @@ import { sqliteTable, text, integer, real, index, uniqueIndex } from 'drizzle-or
 
 export const users = sqliteTable('users', {
   id: text('id').primaryKey(),
-  email: text('email').notNull().unique(),
+  /** Sign-in name, lowercase, unique, required. */
+  username: text('username').notNull().unique(),
+  /** Optional; unique when set. */
+  email: text('email').unique(),
   name: text('name').notNull(),
   passwordHash: text('password_hash').notNull(),
   role: text('role', { enum: ['admin', 'coach'] }).notNull(),

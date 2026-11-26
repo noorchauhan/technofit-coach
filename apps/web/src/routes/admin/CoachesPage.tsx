@@ -55,6 +55,7 @@ export function CoachesPage() {
   const users = useAsync(() => api.users(), []);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
+  const [username, setUsername] = useState('');
   const [formErr, setFormErr] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState<string | null>(null);
   const [otp, setOtp] = useState<{ who: string; password: string } | null>(null);
@@ -82,15 +83,17 @@ export function CoachesPage() {
     e.preventDefault();
     const errs: Record<string, string> = {};
     if (!name.trim()) errs.name = 'Enter the coach’s name.';
-    if (!/^\S+@\S+\.\S+$/.test(email.trim())) errs.email = 'Enter a valid email address.';
+    if (!/^[a-z0-9][a-z0-9._-]{2,31}$/.test(username.trim().toLowerCase())) errs.username = 'Use 3 to 32 letters, numbers, dots, dashes or underscores.';
+    if (email.trim() && !/^\S+@\S+\.\S+$/.test(email.trim())) errs.email = 'Enter a valid email address, or leave it blank.';
     setFormErr(errs);
     if (Object.keys(errs).length) return;
     setBusy('create');
     try {
-      const r = await api.createCoach(name.trim(), email.trim());
+      const r = await api.createCoach(name.trim(), username.trim().toLowerCase(), email.trim());
       setOtp({ who: r.user.name, password: r.oneTimePassword });
       setName('');
       setEmail('');
+      setUsername('');
       users.reload();
     } catch (err) {
       setFormErr({ form: errorMessage(err) });
@@ -146,7 +149,10 @@ export function CoachesPage() {
                       <td>
                         <strong>{u.name}</strong> {u.role === 'admin' && <span className="chip">Admin</span>}
                         <br />
-                        <span className="small">{u.email}</span>
+                        <span className="small">
+                          {u.username}
+                          {u.email ? ` · ${u.email}` : ''}
+                        </span>
                       </td>
                       <td data-label="Status">
                         <Status u={u} />
@@ -214,7 +220,18 @@ export function CoachesPage() {
             Add a coach
           </h2>
           <Field label="Name" value={name} onChange={(e) => setName(e.target.value)} error={formErr.name} autoComplete="off" />
-          <Field label="Email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} error={formErr.email} autoComplete="off" />
+          <Field
+            label="Username"
+            value={username}
+            onChange={(e) => setUsername(e.target.value)}
+            error={formErr.username}
+            autoComplete="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            hint="They sign in with this. Lowercase letters, numbers, dots, dashes."
+            required
+          />
+          <Field label="Email (optional)" type="email" value={email} onChange={(e) => setEmail(e.target.value)} error={formErr.email} autoComplete="off" />
           {formErr.form && (
             <p className="error-text" role="alert">
               {formErr.form}

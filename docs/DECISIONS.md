@@ -244,3 +244,12 @@ The project owner asked for a system built from Ochy's published techniques and 
   - Progress shown in the tab title.
   - Cancel offered only while it can still stop the work.
   - Reduced motion: no sheen, pulse or slide.
+
+## Username sign-in (2026-11-27, owner request)
+
+- Every account has a unique, lowercase username (3–32 characters: letters, digits, `.`, `-`, `_`). It is required when an admin creates a coach.
+- Email is now optional: unique when set, and needed only for contact and recovery.
+- The sign-in field is "Username or email": a value containing "@" is matched against email, anything else against username. The API accepts `login`, and still accepts `email` from older clients.
+- Migration `0001_username.sql` rebuilds `users`, because SQLite cannot drop NOT NULL in place. Existing accounts take the part of their email before "@"; a clash adds 4 id characters. An account whose "email" was not an address (the seeded `admin`) keeps it as its username, with email empty.
+- The runner turns foreign keys off around migrations marked `-- disable-foreign-keys` and runs `foreign_key_check` before commit. Checked on a copy of the live database: accounts mapped to admin, test and qa.coach; athletes, analyses and sessions unchanged.
+- Changing a username or email on the Account page needs the current password. Seeding takes `ADMIN_USERNAME`; `reset-admin` accepts a username or an email.

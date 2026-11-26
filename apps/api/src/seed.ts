@@ -40,9 +40,11 @@ export async function seed(db: Db, env: Record<string, string | undefined>, log 
     const pw = env.ADMIN_INITIAL_PASSWORD ?? '';
     if (!email || !pw) throw new Error('Set ADMIN_EMAIL and ADMIN_INITIAL_PASSWORD in .env to create the first admin.');
     if (pw.length < PASSWORD_MIN) throw new Error(`ADMIN_INITIAL_PASSWORD must be at least ${PASSWORD_MIN} characters.`);
+    const username = ((env.ADMIN_USERNAME ?? '').trim() || (email.includes('@') ? email.split('@')[0] : email) || 'admin').toLowerCase();
     await db.insert(users).values({
       id: newId(),
-      email,
+      username,
+      email: email.includes('@') ? email : null,
       name: (env.ADMIN_NAME ?? '').trim() || 'Admin',
       passwordHash: await hashPassword(pw),
       role: 'admin',
@@ -53,7 +55,7 @@ export async function seed(db: Db, env: Record<string, string | undefined>, log 
       lastLoginAt: null,
       passwordChangedAt: null,
     });
-    log(`Created admin ${email}. They must change the password at first login.`);
+    log(`Created admin "${username}". They must change the password at first login.`);
   } else log('Admin already exists; leaving accounts unchanged.');
 
   // reference bands: insert missing rows only, so admin edits survive a re-seed

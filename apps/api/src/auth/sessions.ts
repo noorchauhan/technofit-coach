@@ -43,7 +43,8 @@ export const purgeExpiredSessions = (deps: Deps) => deps.db.delete(sessions).whe
 /** Public shape of a user. Never includes the password hash. */
 export const toUser = (u: UserRow): User => ({
   id: u.id,
-  email: u.email,
+  username: u.username,
+  email: u.email ?? null,
   name: u.name,
   role: u.role,
   isActive: u.isActive,

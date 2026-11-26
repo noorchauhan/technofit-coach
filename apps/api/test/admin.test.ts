@@ -9,7 +9,7 @@ afterEach(() => t.close());
 
 const ADMIN_ROUTES: [string, string, unknown?][] = [
   ['GET', '/api/admin/users'],
-  ['POST', '/api/admin/users', { name: 'X', email: 'x@example.test' }],
+  ['POST', '/api/admin/users', { name: 'X', username: 'xcoach', email: 'x@example.test' }],
   ['PATCH', '/api/admin/users/someid', { action: 'deactivate' }],
   ['GET', '/api/admin/bands'],
   ['PUT', '/api/admin/bands', { bands: [] }],
@@ -36,7 +36,7 @@ describe('admin access', () => {
 describe('coach accounts', () => {
   it('creates a coach with a one-time password that must be changed', async () => {
     const admin = await t.adminCookie();
-    const res = await t.req('POST', '/api/admin/users', { cookie: admin, json: { name: 'Arjun Desai', email: 'Arjun@Example.test' } });
+    const res = await t.req('POST', '/api/admin/users', { cookie: admin, json: { name: 'Arjun Desai', username: 'arjun', email: 'Arjun@Example.test' } });
     expect(res.status).toBe(201);
     const body = await res.json();
     expect(body.user).toMatchObject({ email: 'arjun@example.test', role: 'coach', mustChangePassword: true, isActive: true });
@@ -47,8 +47,8 @@ describe('coach accounts', () => {
 
   it('rejects a duplicate email with 409', async () => {
     const admin = await t.adminCookie();
-    await t.req('POST', '/api/admin/users', { cookie: admin, json: { name: 'A', email: 'dup@example.test' } });
-    const res = await t.req('POST', '/api/admin/users', { cookie: admin, json: { name: 'B', email: 'dup@example.test' } });
+    await t.req('POST', '/api/admin/users', { cookie: admin, json: { name: 'A', username: 'dupa', email: 'dup@example.test' } });
+    const res = await t.req('POST', '/api/admin/users', { cookie: admin, json: { name: 'B', username: 'dupb', email: 'dup@example.test' } });
     expect(res.status).toBe(409);
   });
 

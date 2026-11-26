@@ -19,11 +19,13 @@ const INVALID = 'Invalid email or password';
 auth.post('/login', async (c) => {
   const deps = c.get('deps');
   const b = await body(c, loginBody);
-  const email = b.email.toLowerCase();
+  // one field: a username or an email address
+  const login = b.login.toLowerCase();
+  const email = login; // rate-limit key (kept under its old name)
   const ip = clientIp(c, deps.env.trustProxy);
   if (await isLimited(deps, email, ip)) throw new HttpError(429, 'Too many attempts. Wait 15 minutes and try again.');
 
-  const user = (await deps.db.select().from(users).where(eq(users.email, email)).limit(1))[0];
+  const user = (await deps.db.select().from(users).where(login.includes('@') ? eq(users.email, login) : eq(users.username, login)).limit(1))[0];
   const ok = user ? await verifyPassword(user.passwordHash, b.password) : (await verifyPassword(await dummyHash(), b.password), false);
   if (!user || !ok || !user.isActive) {
     await recordFailure(deps, email, ip);
@@ -75,7 +77,7 @@ auth.get('/me', requireUser(), (c) => c.json(toUser(c.get('user'))));
 /** Public support contact for the help and privacy pages: the first active admin with a real email address. */
 auth.get('/support', async (c) => {
   const admins = await c.get('deps').db.select({ email: users.email, active: users.isActive }).from(users).where(eq(users.role, 'admin')).orderBy(asc(users.createdAt));
-  const a = admins.find((x) => x.active && /^\S+@\S+\.\S+$/.test(x.email));
+  const a = admins.find((x) => x.active && !!x.email && /^\S+@\S+\.\S+$/.test(x.email));
   c.header('cache-control', 'public, max-age=300');
   return c.json({ email: a?.email ?? null });
 });
@@ -85,17 +87,27 @@ auth.patch('/me', requireUser(), async (c) => {
   const deps = c.get('deps');
   const b = await body(c, updateMeBody);
   const u = c.get('user');
-  const set: { name?: string; email?: string } = {};
+  const set: { name?: string; email?: string | null; username?: string } = {};
   if (b.name !== undefined) set.name = b.name;
-  if (b.email !== undefined && b.email !== u.email) {
-    if (!b.currentPassword || !(await verifyPassword(u.passwordHash, b.currentPassword))) throw new HttpError(400, 'Enter your current password to change your email');
-    const taken = await deps.db.select({ id: users.id }).from(users).where(eq(users.email, b.email)).limit(1);
-    if (taken.length) throw new HttpError(409, 'That email is already used by another account');
-    set.email = b.email;
+  const newEmail = b.email === undefined ? undefined : b.email === '' ? null : b.email;
+  const signInChange = (newEmail !== undefined && newEmail !== (u.email ?? null)) || (b.username !== undefined && b.username !== u.username);
+  if (signInChange && (!b.currentPassword || !(await verifyPassword(u.passwordHash, b.currentPassword))))
+    throw new HttpError(400, 'Enter your current password to change how you sign in');
+  if (newEmail !== undefined && newEmail !== (u.email ?? null)) {
+    if (newEmail) {
+      const taken = await deps.db.select({ id: users.id }).from(users).where(eq(users.email, newEmail)).limit(1);
+      if (taken.length) throw new HttpError(409, 'That email is already used by another account');
+    }
+    set.email = newEmail;
+  }
+  if (b.username !== undefined && b.username !== u.username) {
+    const taken = await deps.db.select({ id: users.id }).from(users).where(eq(users.username, b.username)).limit(1);
+    if (taken.length) throw new HttpError(409, 'That username is taken');
+    set.username = b.username;
   }
   if (Object.keys(set).length) {
     await deps.db.update(users).set(set).where(eq(users.id, u.id));
-    await audit(c, set.email ? 'email_change' : 'profile_update', { type: 'user', id: u.id });
+    await audit(c, set.username ? 'username_change' : set.email !== undefined ? 'email_change' : 'profile_update', { type: 'user', id: u.id });
   }
   return c.json(toUser({ ...u, ...set }));
 });

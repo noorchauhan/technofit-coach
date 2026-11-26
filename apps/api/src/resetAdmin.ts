@@ -24,7 +24,7 @@ async function main() {
     await h.db
       .select()
       .from(users)
-      .where(email ? and(eq(users.role, 'admin'), eq(users.email, email)) : eq(users.role, 'admin'))
+      .where(email ? and(eq(users.role, 'admin'), email.includes('@') ? eq(users.email, email) : eq(users.username, email)) : eq(users.role, 'admin'))
       .orderBy(asc(users.createdAt))
       .limit(1)
   )[0];
@@ -37,7 +37,7 @@ async function main() {
   await h.db.update(users).set({ passwordHash: await hashPassword(pw), mustChangePassword: true, isActive: true }).where(eq(users.id, admin.id));
   await h.db.delete(sessions).where(eq(sessions.userId, admin.id));
   await h.db.insert(auditLog).values({ id: newId(), actorId: null, action: 'admin_reset_cli', targetType: 'user', targetId: admin.id, ip: null, createdAt: Date.now() });
-  console.log(`One-time password for ${admin.email}:\n\n  ${pw}\n\nSign in with it and set a new password. It replaces the old one now.`);
+  console.log(`One-time password for ${admin.username}:\n\n  ${pw}\n\nSign in with it and set a new password. It replaces the old one now.`);
   h.close();
 }
 

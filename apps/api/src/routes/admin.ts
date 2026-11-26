@@ -34,12 +34,15 @@ admin.get('/users', async (c) => {
 admin.post('/users', async (c) => {
   const deps = c.get('deps');
   const b = await body(c, createCoachBody);
-  const existing = await deps.db.select({ id: users.id }).from(users).where(eq(users.email, b.email)).limit(1);
-  if (existing.length) throw new HttpError(409, 'A user with that email already exists');
+  if ((await deps.db.select({ id: users.id }).from(users).where(eq(users.username, b.username)).limit(1)).length)
+    throw new HttpError(409, 'That username is taken');
+  if (b.email && (await deps.db.select({ id: users.id }).from(users).where(eq(users.email, b.email)).limit(1)).length)
+    throw new HttpError(409, 'A user with that email already exists');
   const password = oneTimePassword();
   const row = {
     id: newId(),
-    email: b.email,
+    username: b.username,
+    email: b.email ?? null,
     name: b.name,
     passwordHash: await hashPassword(password),
     role: 'coach' as const,

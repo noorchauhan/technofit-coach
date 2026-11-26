@@ -18,6 +18,10 @@ export function migrate(sqlite: DatabaseSync, dir = MIGRATIONS_DIR): string[] {
   for (const f of files) {
     if (done.has(f)) continue;
     const sql = readFileSync(resolve(dir, f), 'utf8');
+    // Table rebuilds (SQLite's 12-step ALTER) must run with foreign keys off, or dropping the old table would
+    // cascade. The pragma cannot change inside a transaction, so it is set around it and checked afterwards.
+    const noFk = /^\s*-- disable-foreign-keys/m.test(sql);
+    if (noFk) sqlite.exec('PRAGMA foreign_keys = OFF');
     sqlite.exec('BEGIN');
     try {
       for (const stmt of sql.split('--> statement-breakpoint')) {
@@ -25,11 +29,17 @@ export function migrate(sqlite: DatabaseSync, dir = MIGRATIONS_DIR): string[] {
         if (s) sqlite.exec(s);
       }
       sqlite.prepare('INSERT INTO __migrations (name, applied_at) VALUES (?, ?)').run(f, Date.now());
+      if (noFk) {
+        const broken = sqlite.prepare('PRAGMA foreign_key_check').all();
+        if (broken.length) throw new Error(`Migration ${f} left ${broken.length} broken references`);
+      }
       sqlite.exec('COMMIT');
       applied.push(f);
     } catch (e) {
       sqlite.exec('ROLLBACK');
       throw e;
+    } finally {
+      if (noFk) sqlite.exec('PRAGMA foreign_keys = ON');
     }
   }
   return applied;

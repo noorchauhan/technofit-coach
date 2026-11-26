@@ -14,26 +14,36 @@ export function AccountPage() {
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(user?.name ?? '');
   const [email, setEmail] = useState(user?.email ?? '');
+  const [username, setUsername] = useState(user?.username ?? '');
   const [pw, setPw] = useState('');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ kind: 'info' | 'error'; text: string } | null>(null);
   if (!user) return null;
-  const emailChanged = email.trim().toLowerCase() !== user.email;
-  // the first admin may have been created with a placeholder login name instead of a real address
-  const noRealEmail = !/^\S+@\S+\.\S+$/.test(user.email);
+  const emailChanged = email.trim().toLowerCase() !== (user.email ?? '');
+  const usernameChanged = username.trim().toLowerCase() !== user.username;
+  const signInChanged = emailChanged || usernameChanged;
+  // an admin without an email cannot be contacted or easily recovered
+  const noRealEmail = user.role === 'admin' && !user.email;
 
   const save = async (e: FormEvent) => {
     e.preventDefault();
     setMsg(null);
     if (!name.trim()) return setMsg({ kind: 'error', text: 'Enter your name.' });
-    if (emailChanged && !/^\S+@\S+\.\S+$/.test(email.trim())) return setMsg({ kind: 'error', text: 'Enter a valid email address.' });
+    if (emailChanged && email.trim() && !/^\S+@\S+\.\S+$/.test(email.trim())) return setMsg({ kind: 'error', text: 'Enter a valid email address, or leave it blank.' });
+    if (usernameChanged && !/^[a-z0-9][a-z0-9._-]{2,31}$/.test(username.trim().toLowerCase()))
+      return setMsg({ kind: 'error', text: 'Usernames use 3 to 32 letters, numbers, dots, dashes or underscores.' });
     setBusy(true);
     try {
-      const u = await api.updateMe({ name: name.trim(), ...(emailChanged ? { email: email.trim(), currentPassword: pw } : {}) });
+      const u = await api.updateMe({
+        name: name.trim(),
+        ...(emailChanged ? { email: email.trim() } : {}),
+        ...(usernameChanged ? { username: username.trim().toLowerCase() } : {}),
+        ...(signInChanged ? { currentPassword: pw } : {}),
+      });
       setUser(u);
       setEditing(false);
       setPw('');
-      setMsg({ kind: 'info', text: emailChanged ? 'Saved. Use your new email to sign in from now on.' : 'Saved.' });
+      setMsg({ kind: 'info', text: signInChanged ? 'Saved. Sign in with your new details from now on.' : 'Saved.' });
     } catch (err) {
       setMsg({ kind: 'error', text: errorMessage(err) });
     } finally {
@@ -54,9 +64,10 @@ export function AccountPage() {
           {editing ? (
             <form className="stack" onSubmit={save} noValidate>
               <Field label="Name" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" required />
-              <Field label="Email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required />
-              {emailChanged && (
-                <Field label="Current password" type="password" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="current-password" hint="Needed to change your email." />
+              <Field label="Username" value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" autoCapitalize="none" spellCheck={false} required />
+              <Field label="Email (optional)" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
+              {signInChanged && (
+                <Field label="Current password" type="password" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="current-password" hint="Needed to change how you sign in." />
               )}
               <div className="row">
                 <button type="submit" className="btn btn-primary" disabled={busy}>
@@ -68,7 +79,8 @@ export function AccountPage() {
                   onClick={() => {
                     setEditing(false);
                     setName(user.name);
-                    setEmail(user.email);
+                    setEmail(user.email ?? '');
+                    setUsername(user.username);
                     setPw('');
                   }}
                 >
@@ -81,8 +93,10 @@ export function AccountPage() {
               <dl className="facts">
                 <dt>Name</dt>
                 <dd>{user.name}</dd>
+                <dt>Username</dt>
+                <dd>{user.username}</dd>
                 <dt>Email</dt>
-                <dd>{user.email}</dd>
+                <dd>{user.email ?? '—'}</dd>
                 <dt>Role</dt>
                 <dd>{ROLE[user.role]}</dd>
                 <dt>Last sign-in</dt>
@@ -90,7 +104,7 @@ export function AccountPage() {
               </dl>
               <div className="row">
                 <button type="button" className="btn" onClick={() => setEditing(true)}>
-                  Edit name or email
+                  Edit details
                 </button>
                 <Link to="/change-password" className="btn">
                   Change password

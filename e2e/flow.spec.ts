@@ -14,7 +14,7 @@ const ADMIN = { email: 'admin@e2e.test', initial: 'e2e-initial-pass-123', final:
 
 async function login(page: Page, email: string, password: string) {
   await page.goto('/login');
-  await page.getByLabel('Email').fill(email);
+  await page.getByLabel('Username or email').fill(email);
   await page.getByLabel('Password', { exact: true }).fill(password);
   await page.getByRole('button', { name: 'Log in' }).click();
 }
@@ -50,8 +50,9 @@ test('admin to coach to report to share to logout', async ({ page, browser }, in
   // admin creates a coach
   await adminLogin(page);
   await expect(page.getByRole('heading', { name: 'Coach accounts' })).toBeVisible();
-  await page.getByLabel('Name').fill(`Coach ${info.project.name}`);
-  await page.getByLabel('Email').fill(coachEmail);
+  await page.getByLabel('Name', { exact: true }).fill(`Coach ${info.project.name}`);
+  await page.getByLabel('Username', { exact: true }).fill(`coach-${tag}`);
+  await page.getByLabel('Email (optional)').fill(coachEmail);
   await page.getByRole('button', { name: 'Create account' }).click();
   const otp = (await page.getByTestId('one-time-password').innerText()).trim();
   expect(otp.length).toBeGreaterThanOrEqual(14);
@@ -74,7 +75,7 @@ test('admin to coach to report to share to logout', async ({ page, browser }, in
 
   // add an athlete
   await page.getByRole('link', { name: 'Add athlete' }).first().click();
-  await page.getByLabel('Name').fill('Riya Menon');
+  await page.getByLabel('Name', { exact: true }).fill('Riya Menon');
   await page.getByLabel('Height, cm').fill('172');
   await page.getByRole('button', { name: 'Add athlete' }).click();
   await expect(page.getByText('The athlete must agree')).toBeVisible();
@@ -136,7 +137,7 @@ test('admin to coach to report to share to logout', async ({ page, browser }, in
 test('keyboard reaches the login controls in order', async ({ page }) => {
   await page.goto('/login');
   await page.keyboard.press('Tab');
-  await expect(page.getByLabel('Email')).toBeFocused();
+  await expect(page.getByLabel('Username or email')).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(page.getByLabel('Password', { exact: true })).toBeFocused();
   await page.keyboard.press('Tab');

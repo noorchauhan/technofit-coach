@@ -57,16 +57,18 @@ async function request<T>(path: string, schema: z.ZodType<T> | null, opts: Opts 
 export const api = {
   // auth
   me: () => request('/api/auth/me', S.user),
-  login: (email: string, password: string) => request('/api/auth/login', S.user, { method: 'POST', body: { email, password } }),
+  /** `login` is a username or an email address */
+  login: (login: string, password: string) => request('/api/auth/login', S.user, { method: 'POST', body: { login, password } }),
   logout: () => request('/api/auth/logout', null, { method: 'POST', body: {} }),
   changePassword: (currentPassword: string | undefined, newPassword: string) =>
     request('/api/auth/change-password', S.user, { method: 'POST', body: currentPassword ? { currentPassword, newPassword } : { newPassword } }),
 
   // admin
   users: () => request('/api/admin/users', z.array(S.user)),
-  createCoach: (name: string, email: string) => request('/api/admin/users', S.createCoachResponse, { method: 'POST', body: { name, email } }),
+  createCoach: (name: string, username: string, email: string) =>
+    request('/api/admin/users', S.createCoachResponse, { method: 'POST', body: { name, username, ...(email ? { email } : {}) } }),
   support: () => request('/api/auth/support', z.object({ email: z.string().nullable() })),
-  updateMe: (b: { name?: string; email?: string; currentPassword?: string }) => request('/api/auth/me', S.user, { method: 'PATCH', body: b }),
+  updateMe: (b: { name?: string; username?: string; email?: string; currentPassword?: string }) => request('/api/auth/me', S.user, { method: 'PATCH', body: b }),
   deleteUser: (id: string) => request(`/api/admin/users/${encodeURIComponent(id)}`, S.deleteUserResponse, { method: 'DELETE' }),
   /** The server picks the PDF design; `base` is /api/analyses/:id or /api/share/:token */
   pdfDesign: (base: string) => request(`${base}/pdf-design`, S.pdfDesign),

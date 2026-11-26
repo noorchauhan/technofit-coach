@@ -18,16 +18,28 @@ const email = z
   .refine((v) => v.length <= 254, 'Email is too long');
 
 // ---------- auth ----------
-export const loginBody = z.object({ email: z.string().trim().min(1).max(254), password: z.string().min(1).max(200) });
+/** Sign in with a username or an email address (older clients send it as `email`). */
+export const loginBody = z.preprocess(
+  (v) => (v && typeof v === 'object' && !('login' in v) && 'email' in v ? { ...(v as object), login: (v as { email: unknown }).email } : v),
+  z.object({ login: z.string().trim().min(1).max(254), password: z.string().min(1).max(200) }),
+);
+/** 3 to 32 characters: lowercase letters, digits, dot, dash, underscore; starts with a letter or digit. */
+export const usernameSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .regex(/^[a-z0-9][a-z0-9._-]{2,31}$/, 'Use 3 to 32 letters, numbers, dots, dashes or underscores');
 export const PASSWORD_MIN = 10;
 /** PATCH /api/auth/me: your own name and email. Changing the email needs your current password. */
 export const updateMeBody = z
   .object({
     name: z.string().trim().min(1).max(120).optional(),
-    email: z.string().trim().toLowerCase().email().max(200).optional(),
+    username: usernameSchema.optional(),
+    /** empty string removes the email */
+    email: z.union([z.literal(''), z.string().trim().toLowerCase().email().max(200)]).optional(),
     currentPassword: z.string().max(200).optional(),
   })
-  .refine((b) => b.name !== undefined || b.email !== undefined, 'Nothing to change');
+  .refine((b) => b.name !== undefined || b.email !== undefined || b.username !== undefined, 'Nothing to change');
 
 export const changePasswordBody = z.object({
   /** Not needed right after signing in with a one-time password (the server checks how fresh the session is). */
@@ -36,7 +48,8 @@ export const changePasswordBody = z.object({
 });
 export const user = z.object({
   id,
-  email: z.string(),
+  username: z.string(),
+  email: z.string().nullable(),
   name: z.string(),
   role,
   isActive: z.boolean(),
@@ -47,7 +60,11 @@ export const user = z.object({
 export type User = z.infer<typeof user>;
 
 // ---------- admin ----------
-export const createCoachBody = z.object({ name: z.string().trim().min(1, 'Enter a name').max(120), email });
+export const createCoachBody = z.object({
+  name: z.string().trim().min(1, 'Enter a name').max(120),
+  username: usernameSchema,
+  email: z.preprocess((v) => (typeof v === 'string' && v.trim() === '' ? undefined : v), email.optional()),
+});
 export const createCoachResponse = z.object({ user, oneTimePassword: z.string() });
 export const patchUserBody = z.object({ action: z.enum(['deactivate', 'reactivate', 'reset_password']) });
 export const patchUserResponse = z.object({ user, oneTimePassword: z.string().optional() });
