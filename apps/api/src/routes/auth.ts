@@ -1,9 +1,9 @@
 import { Hono } from 'hono';
 import { setCookie, deleteCookie, getCookie } from 'hono/cookie';
-import { eq } from 'drizzle-orm';
-import { loginBody, changePasswordBody } from '@stridewise/shared';
+import { asc, eq } from 'drizzle-orm';
+import { loginBody, changePasswordBody, updateMeBody, PASSWORD_MIN } from '@stridewise/shared';
 import type { AppEnv } from '../context';
-import { users } from '../db/schema';
+import { sessions, users } from '../db/schema';
 import { body, clientIp, HttpError } from '../util';
 import { verifyPassword, hashPassword, dummyHash } from '../auth/password';
 import { createSession, deleteSessionByToken, deleteUserSessions, toUser } from '../auth/sessions';
@@ -32,7 +32,14 @@ auth.post('/login', async (c) => {
   await clearFailures(deps, email, ip);
   const { token } = await createSession(deps, user.id, c.req.header('user-agent') ?? '');
   const now = deps.now();
-  await deps.db.update(users).set({ lastLoginAt: now }).where(eq(users.id, user.id));
+  // Accounts created outside the normal flow (seeded, older versions) can hold a short password. The only
+  // moment it can be checked is now, while it is typed: force a change before anything else opens.
+  const weak = b.password.length < PASSWORD_MIN;
+  await deps.db
+    .update(users)
+    .set({ lastLoginAt: now, ...(weak ? { mustChangePassword: true } : {}) })
+    .where(eq(users.id, user.id));
+  if (weak) await audit(c, 'weak_password_forced_change', { type: 'user', id: user.id }, user.id);
   setCookie(c, deps.env.cookieName, token, {
     httpOnly: true,
     secure: deps.env.nodeEnv === 'production',
@@ -41,7 +48,7 @@ auth.post('/login', async (c) => {
     maxAge: deps.env.sessionDays * 24 * 3600,
   });
   await audit(c, 'login', { type: 'user', id: user.id }, user.id);
-  return c.json(toUser({ ...user, lastLoginAt: now }));
+  return c.json(toUser({ ...user, lastLoginAt: now, mustChangePassword: user.mustChangePassword || weak }));
 });
 
 auth.post('/logout', requireUser(), async (c) => {
@@ -55,12 +62,47 @@ auth.post('/logout', requireUser(), async (c) => {
 
 auth.get('/me', requireUser(), (c) => c.json(toUser(c.get('user'))));
 
+/** Public support contact for the help and privacy pages: the first active admin with a real email address. */
+auth.get('/support', async (c) => {
+  const admins = await c.get('deps').db.select({ email: users.email, active: users.isActive }).from(users).where(eq(users.role, 'admin')).orderBy(asc(users.createdAt));
+  const a = admins.find((x) => x.active && /^\S+@\S+\.\S+$/.test(x.email));
+  c.header('cache-control', 'public, max-age=300');
+  return c.json({ email: a?.email ?? null });
+});
+
+/** Your own name and email. A new email needs the current password, and must not belong to anyone else. */
+auth.patch('/me', requireUser(), async (c) => {
+  const deps = c.get('deps');
+  const b = await body(c, updateMeBody);
+  const u = c.get('user');
+  const set: { name?: string; email?: string } = {};
+  if (b.name !== undefined) set.name = b.name;
+  if (b.email !== undefined && b.email !== u.email) {
+    if (!b.currentPassword || !(await verifyPassword(u.passwordHash, b.currentPassword))) throw new HttpError(400, 'Enter your current password to change your email');
+    const taken = await deps.db.select({ id: users.id }).from(users).where(eq(users.email, b.email)).limit(1);
+    if (taken.length) throw new HttpError(409, 'That email is already used by another account');
+    set.email = b.email;
+  }
+  if (Object.keys(set).length) {
+    await deps.db.update(users).set(set).where(eq(users.id, u.id));
+    await audit(c, set.email ? 'email_change' : 'profile_update', { type: 'user', id: u.id });
+  }
+  return c.json(toUser({ ...u, ...set }));
+});
+
 auth.post('/change-password', requireUser(), async (c) => {
   const deps = c.get('deps');
   const b = await body(c, changePasswordBody);
   const u = c.get('user');
-  if (!(await verifyPassword(u.passwordHash, b.currentPassword))) throw new HttpError(400, 'Current password is not right');
-  if (b.currentPassword === b.newPassword) throw new HttpError(400, 'Choose a new password different from the current one');
+  // Right after signing in with a one-time (or too short) password, the fresh session already proves it:
+  // no need to type it again. Otherwise the current password is required.
+  const session = (await deps.db.select().from(sessions).where(eq(sessions.id, c.get('sessionId'))).limit(1))[0];
+  const fresh = u.mustChangePassword && !!session && deps.now() - session.createdAt < 30 * 60 * 1000;
+  if (b.currentPassword !== undefined && b.currentPassword !== '') {
+    // given: always checked
+    if (!(await verifyPassword(u.passwordHash, b.currentPassword))) throw new HttpError(400, 'Current password is not right');
+  } else if (!fresh) throw new HttpError(400, 'Enter your current password');
+  if (await verifyPassword(u.passwordHash, b.newPassword)) throw new HttpError(400, 'Choose a new password different from the current one');
   const now = deps.now();
   await deps.db
     .update(users)

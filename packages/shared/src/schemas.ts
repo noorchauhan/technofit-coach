@@ -20,8 +20,18 @@ const email = z
 // ---------- auth ----------
 export const loginBody = z.object({ email: z.string().trim().min(1).max(254), password: z.string().min(1).max(200) });
 export const PASSWORD_MIN = 10;
+/** PATCH /api/auth/me: your own name and email. Changing the email needs your current password. */
+export const updateMeBody = z
+  .object({
+    name: z.string().trim().min(1).max(120).optional(),
+    email: z.string().trim().toLowerCase().email().max(200).optional(),
+    currentPassword: z.string().max(200).optional(),
+  })
+  .refine((b) => b.name !== undefined || b.email !== undefined, 'Nothing to change');
+
 export const changePasswordBody = z.object({
-  currentPassword: z.string().min(1).max(200),
+  /** Not needed right after signing in with a one-time password (the server checks how fresh the session is). */
+  currentPassword: z.string().max(200).optional(),
   newPassword: z.string().min(PASSWORD_MIN, `Use at least ${PASSWORD_MIN} characters`).max(200),
 });
 export const user = z.object({

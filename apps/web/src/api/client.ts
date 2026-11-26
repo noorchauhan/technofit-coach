@@ -59,12 +59,14 @@ export const api = {
   me: () => request('/api/auth/me', S.user),
   login: (email: string, password: string) => request('/api/auth/login', S.user, { method: 'POST', body: { email, password } }),
   logout: () => request('/api/auth/logout', null, { method: 'POST', body: {} }),
-  changePassword: (currentPassword: string, newPassword: string) =>
-    request('/api/auth/change-password', S.user, { method: 'POST', body: { currentPassword, newPassword } }),
+  changePassword: (currentPassword: string | undefined, newPassword: string) =>
+    request('/api/auth/change-password', S.user, { method: 'POST', body: currentPassword ? { currentPassword, newPassword } : { newPassword } }),
 
   // admin
   users: () => request('/api/admin/users', z.array(S.user)),
   createCoach: (name: string, email: string) => request('/api/admin/users', S.createCoachResponse, { method: 'POST', body: { name, email } }),
+  support: () => request('/api/auth/support', z.object({ email: z.string().nullable() })),
+  updateMe: (b: { name?: string; email?: string; currentPassword?: string }) => request('/api/auth/me', S.user, { method: 'PATCH', body: b }),
   deleteUser: (id: string) => request(`/api/admin/users/${encodeURIComponent(id)}`, S.deleteUserResponse, { method: 'DELETE' }),
   /** The server picks the PDF design; `base` is /api/analyses/:id or /api/share/:token */
   pdfDesign: (base: string) => request(`${base}/pdf-design`, S.pdfDesign),

@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { Navigate, useLocation, useNavigate } from 'react-router-dom';
+import { Navigate, useLocation, useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 import { errorMessage } from '../api/client';
 import { Field } from '../components/ui';
@@ -72,6 +72,9 @@ export function LoginPage() {
           </button>
           <p className="small">
             Accounts are created by your administrator; there is no sign-up. Forgotten your password? Ask your administrator to reset it.
+          </p>
+          <p className="small">
+            <Link to="/help">Help</Link> · <Link to="/privacy">Privacy notice</Link>
           </p>
         </form>
       </main>

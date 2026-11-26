@@ -1,4 +1,4 @@
-import { useId, type ReactNode, type InputHTMLAttributes, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react';
+import { useId, type ReactNode, type InputHTMLAttributes, type SelectHTMLAttributes, type TextareaHTMLAttributes, useState } from 'react';
 import { STATE_WORD } from '@stridewise/shared';
 
 export type BandStateT = 'within' | 'close' | 'outside' | 'info';
@@ -34,15 +34,31 @@ export function Field({ label, error, hint, className, ...rest }: FieldBase & In
   const id = useId();
   const hintId = `${id}-hint`,
     errId = `${id}-err`;
+  const isPassword = rest.type === 'password';
+  const [shown, setShown] = useState(false);
+  const input = (
+    <input
+      id={id}
+      aria-invalid={error ? true : undefined}
+      aria-describedby={[hint ? hintId : '', error ? errId : ''].filter(Boolean).join(' ') || undefined}
+      {...rest}
+      type={isPassword && shown ? 'text' : rest.type}
+    />
+  );
   return (
     <div className={`field ${className ?? ''}`}>
       <label htmlFor={id}>{label}</label>
-      <input
-        id={id}
-        aria-invalid={error ? true : undefined}
-        aria-describedby={[hint ? hintId : '', error ? errId : ''].filter(Boolean).join(' ') || undefined}
-        {...rest}
-      />
+      {isPassword ? (
+        <div className="pw-wrap">
+          {input}
+          <button type="button" className="pw-toggle" aria-pressed={shown} aria-controls={id} onClick={() => setShown((v) => !v)}>
+            {shown ? 'Hide' : 'Show'}
+            <span className="visually-hidden"> password</span>
+          </button>
+        </div>
+      ) : (
+        input
+      )}
       {hint && (
         <span className="hint" id={hintId}>
           {hint}

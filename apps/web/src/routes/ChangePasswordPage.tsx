@@ -17,22 +17,26 @@ export function ChangePasswordPage() {
   const [errors, setErrors] = useState<{ next?: string; confirm?: string; form?: string }>({});
   const [busy, setBusy] = useState(false);
   const forced = !!user?.mustChangePassword;
+  // right after a one-time password the server already knows it; ask only if the server says it needs it
+  const [askCurrent, setAskCurrent] = useState(!forced);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     const errs: typeof errors = {};
     if (next.length < PASSWORD_MIN) errs.next = `Use at least ${PASSWORD_MIN} characters.`;
     if (next !== confirm) errs.confirm = 'The two new passwords don’t match.';
-    if (next && next === current) errs.next = 'Choose a password different from the current one.';
+    if (askCurrent && next && next === current) errs.next = 'Choose a password different from the current one.';
     setErrors(errs);
     if (Object.keys(errs).length) return;
     setBusy(true);
     try {
-      const u = await api.changePassword(current, next);
+      const u = await api.changePassword(askCurrent ? current : undefined, next);
       setUser(u);
       nav(u.role === 'admin' ? '/admin' : '/athletes', { replace: true });
     } catch (err) {
-      setErrors({ form: errorMessage(err) });
+      const msg = errorMessage(err);
+      if (/current password/i.test(msg)) setAskCurrent(true);
+      setErrors({ form: msg });
       setBusy(false);
     }
   };
@@ -49,19 +53,21 @@ export function ChangePasswordPage() {
           <h1 className="title">{forced ? 'Set your own password' : 'Change password'}</h1>
           <p className="small">
             {forced
-              ? 'You signed in with a one-time password. Choose your own before you continue.'
+              ? 'Choose your own password before you continue. Use at least 10 characters.'
               : 'Other devices signed in to this account will be logged out.'}
           </p>
         </div>
         <form className="card card-gap" onSubmit={submit} noValidate>
-          <Field
-            label={forced ? 'One-time password' : 'Current password'}
-            type="password"
-            autoComplete="current-password"
-            value={current}
-            onChange={(e) => setCurrent(e.target.value)}
-            required
-          />
+          {askCurrent && (
+            <Field
+              label="Current password"
+              type="password"
+              autoComplete="current-password"
+              value={current}
+              onChange={(e) => setCurrent(e.target.value)}
+              required
+            />
+          )}
           <Field
             label="New password"
             type="password"

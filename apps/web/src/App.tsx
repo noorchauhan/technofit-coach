@@ -13,6 +13,7 @@ import { ReportPage } from './routes/ReportPage';
 import { MetricPage } from './routes/MetricPage';
 import { SharePage } from './routes/SharePage';
 import { AccountPage } from './routes/AccountPage';
+import { HelpPage, PrivacyPage } from './routes/InfoPages';
 import { NotFoundPage } from './routes/NotFoundPage';
 import { CoachesPage } from './routes/admin/CoachesPage';
 import { BandsPage } from './routes/admin/BandsPage';
@@ -59,6 +60,8 @@ export function App() {
               <Route path="/" element={<Home />} />
               <Route path="/login" element={<LoginPage />} />
               <Route path="/share/:token" element={<SharePage />} />
+              <Route path="/help" element={<HelpPage />} />
+              <Route path="/privacy" element={<PrivacyPage />} />
               <Route
                 path="/change-password"
                 element={
@@ -95,9 +98,10 @@ export function App() {
                 <Route path="/admin/drills" element={<DrillsPage />} />
                 <Route path="/admin/settings" element={<SettingsPage />} />
               </Route>
-              {/* Engine lab and labelling tools: work without an account and save nothing to the server. */}
-              <Route path="/lab" element={<LabPage />} />
-              <Route path="/lab/label" element={<LabelPage />} />
+              {/* Engine lab and labelling tools (developer tools; save nothing to the server): open during development,
+                  admin-only in production so coaches never land in them. */}
+              <Route path="/lab" element={import.meta.env.DEV ? <LabPage /> : <RequireAuth role="admin"><LabPage /></RequireAuth>} />
+              <Route path="/lab/label" element={import.meta.env.DEV ? <LabelPage /> : <RequireAuth role="admin"><LabelPage /></RequireAuth>} />
               <Route path="*" element={<NotFoundPage />} />
             </Routes>
           </Suspense>
