@@ -7,6 +7,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, Navigate, Outlet, useLocation, useNavigate, useParams } from 'react-router-dom';
 import type { InsightRecord } from '@stridewise/shared';
 import { api, errorMessage } from '../api/client';
+import { ErrorBoundary } from '../components/ErrorBoundary';
 import { MobileBar } from '../components/Layout';
 import { ErrorState, Loading } from '../components/ui';
 import { useKeypoints } from '../components/report';
@@ -79,6 +80,7 @@ function RunMenu({ ctx, onDelete }: { ctx: RunCtx; onDelete: () => Promise<void>
 
 export function ReportPage() {
   const { id = '' } = useParams();
+  const location = useLocation();
   const nav = useNavigate();
   const detail = useAsync(() => api.analysis(id), [id]);
   const d = detail.data;
@@ -214,7 +216,9 @@ export function ReportPage() {
           ]}
         />
         <div className="run-body">
-          <Outlet context={ctx} />
+          <ErrorBoundary inline resetKey={location.pathname}>
+            <Outlet context={ctx} />
+          </ErrorBoundary>
         </div>
       </main>
       <ShareDialog id={d.id} open={shareOpen} onClose={() => setShareOpen(false)} />
