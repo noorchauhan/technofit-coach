@@ -58,7 +58,10 @@ export function SkeletonStage({
     v.muted = true;
     v.playsInline = true;
     v.preload = 'auto';
-    v.addEventListener('seeked', () => force((n) => n + 1));
+    // redraw when the picture is ready: first frame loaded, and after every seek lands
+    const redraw = () => force((n) => n + 1);
+    v.addEventListener('loadeddata', redraw);
+    v.addEventListener('seeked', redraw);
     videoRef.current = v;
     return () => {
       v.removeAttribute('src');
@@ -76,21 +79,28 @@ export function SkeletonStage({
     [decoded, view],
   );
 
+  // Half a frame interval: seeking a little past a frame's start time lands on that frame, not the one before.
+  const halfFrameS = frames.length > 1 ? (frames[frames.length - 1].tMs - frames[0].tMs) / (frames.length - 1) / 2000 : 0.008;
+  const targetS = tMs / 1000 + halfFrameS * 0.5;
   useEffect(() => {
     const v = videoRef.current;
-    if (v && !kfAtFrame && Number.isFinite(tMs)) v.currentTime = tMs / 1000;
-  }, [tMs, kfAtFrame]);
+    if (v && !kfAtFrame && Number.isFinite(targetS) && Math.abs(v.currentTime - targetS) > halfFrameS * 0.25) v.currentTime = targetS;
+  }, [targetS, kfAtFrame, halfFrameS]);
 
   useEffect(() => {
     const c = canvasRef.current;
     if (!c) return;
+    const v = videoRef.current;
+    // Keep video and skeleton in step: while the video is still seeking to this frame, keep the last
+    // picture rather than drawing the new skeleton over an old video frame. 'seeked' triggers the redraw.
+    const usingVideo = !!v && !kfAtFrame?.url && v.readyState >= 1;
+    if (usingVideo && v.seeking) return; // the seek effect above runs first, so a new frame always starts a seek
     c.width = W;
     c.height = H;
     const ctx = c.getContext('2d');
     if (!ctx) return;
     clearStage(ctx);
     const img = kfAtFrame?.url ? images.current.get(kfAtFrame.url) : undefined;
-    const v = videoRef.current;
     if (img && img.complete && img.naturalWidth) ctx.drawImage(img, 0, 0, W, H);
     else if (v && v.readyState >= 2) ctx.drawImage(v, 0, 0, W, H);
     const pts = look === 'off' ? undefined : smoothAt(frames, frame);

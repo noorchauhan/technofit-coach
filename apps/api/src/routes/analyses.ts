@@ -142,12 +142,40 @@ analysesRoute.post('/:id/video', bodyLimit({ maxSize: VIDEO_LIMIT, onError: tooL
   return c.body(null, 204);
 });
 
+/** Container type from the first bytes (the upload's own header is not kept). */
+function videoType(head: Buffer | null): string {
+  if (!head) return 'video/mp4';
+  if (head.subarray(0, 4).equals(Buffer.from([0x1a, 0x45, 0xdf, 0xa3]))) return 'video/webm';
+  if (head.subarray(4, 12).toString('latin1') === 'ftypqt  ') return 'video/quicktime';
+  return 'video/mp4';
+}
+
+/**
+ * Byte-range streaming (RFC 9110). Browsers seek a <video> by requesting byte ranges; without
+ * 206 responses the report scrubber could not move the video, only the skeleton drawn over it.
+ */
 analysesRoute.get('/:id/video', async (c) => {
   const deps = c.get('deps');
   const { a } = await ownAnalysis(deps, c.get('user').id, c.req.param('id'));
-  const s = a.videoRef ? deps.storage.stream(a.videoRef) : null;
-  if (!s) throw notFound('No video stored');
-  return new Response(s.stream, { headers: { 'content-type': 'video/mp4', 'content-length': String(s.size) } });
+  const whole = a.videoRef ? deps.storage.stream(a.videoRef) : null;
+  if (!a.videoRef || !whole) throw notFound('No video stored');
+  const size = whole.size;
+  const base = { 'content-type': videoType(deps.storage.head(a.videoRef, 12)), 'accept-ranges': 'bytes', 'cache-control': 'private, max-age=3600' };
+  const m = /^bytes=(\d*)-(\d*)$/.exec(c.req.header('range') ?? '');
+  if (!m || (!m[1] && !m[2])) return new Response(whole.stream, { headers: { ...base, 'content-length': String(size) } });
+  await whole.stream.cancel(); // a range was asked for: open just those bytes instead
+  let start = m[1] ? Number(m[1]) : Math.max(0, size - Number(m[2])); // "bytes=-500" is the last 500 bytes
+  let end = m[1] && m[2] ? Number(m[2]) : size - 1;
+  end = Math.min(end, size - 1);
+  if (start > end || start >= size) {
+    return new Response(null, { status: 416, headers: { ...base, 'content-range': `bytes */${size}` } });
+  }
+  start = Math.max(0, start);
+  const s = deps.storage.stream(a.videoRef, { start, end })!;
+  return new Response(s.stream, {
+    status: 206,
+    headers: { ...base, 'content-length': String(end - start + 1), 'content-range': `bytes ${start}-${end}/${size}` },
+  });
 });
 
 // Returns the stored coaching notes; writes them only if this analysis has none yet (see ensureInsight).

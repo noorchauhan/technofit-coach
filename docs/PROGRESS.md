@@ -96,3 +96,14 @@
 - Real AI notes were regenerated for the five local analyses (Claude Haiku 5.5, prompt 1.1.0).
 - Overlay redesign: soft body figure, foot path, contact glow, angle chips, overlay controls and a legend; display-only smoothing.
 - 182 unit tests and 4 e2e tests pass.
+
+## Report scrubber: video now follows the skeleton (2026-11-26)
+
+- Cause: `GET /api/analyses/:id/video` sent the whole file with no `Accept-Ranges`. Browsers seek a `<video>` with byte-range requests, so seeking failed. The skeleton (drawn from stored keypoints) moved while the picture stayed put.
+- Fixes:
+  - The route now answers `Range` requests with 206 / `Content-Range`, or 416 when out of range.
+  - The container type is read from the file's first bytes (mp4 / webm / quicktime).
+  - The scrubber seeks half a frame interval past each frame's start time.
+  - The stage redraws only when the seek lands, so video and skeleton stay on the same frame.
+- New API test covers full, middle, open-ended, suffix and out-of-range requests.
+- The local API had been started without watch mode, so it was restarted to load today's changes (prompt 1.1.0 included).

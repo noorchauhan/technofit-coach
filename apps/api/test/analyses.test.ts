@@ -76,6 +76,27 @@ describe('analyses', () => {
     expect((await t.req('GET', `/api/analyses/${no.id}/video`, { cookie: coach.cookie })).status).toBe(404);
   });
 
+  it('serves the stored video in byte ranges so the report scrubber can seek it', async () => {
+    const yes = await t.analysis(coach.cookie, athleteId, { keepVideo: true });
+    const bytes = new Uint8Array(100).map((_, i) => i);
+    await t.req('POST', `/api/analyses/${yes.id}/video`, { cookie: coach.cookie, headers: { 'content-type': 'video/mp4' }, body: bytes });
+    const url = `/api/analyses/${yes.id}/video`;
+    const full = await t.req('GET', url, { cookie: coach.cookie });
+    expect(full.status).toBe(200);
+    expect(full.headers.get('accept-ranges')).toBe('bytes');
+    const mid = await t.req('GET', url, { cookie: coach.cookie, headers: { range: 'bytes=10-19' } });
+    expect(mid.status).toBe(206);
+    expect(mid.headers.get('content-range')).toBe('bytes 10-19/100');
+    expect(Array.from(new Uint8Array(await mid.arrayBuffer()))).toEqual([10, 11, 12, 13, 14, 15, 16, 17, 18, 19]);
+    const open = await t.req('GET', url, { cookie: coach.cookie, headers: { range: 'bytes=95-' } });
+    expect(Array.from(new Uint8Array(await open.arrayBuffer()))).toEqual([95, 96, 97, 98, 99]);
+    const tail = await t.req('GET', url, { cookie: coach.cookie, headers: { range: 'bytes=-3' } });
+    expect(tail.headers.get('content-range')).toBe('bytes 97-99/100');
+    const past = await t.req('GET', url, { cookie: coach.cookie, headers: { range: 'bytes=200-300' } });
+    expect(past.status).toBe(416);
+    expect(past.headers.get('content-range')).toBe('bytes */100');
+  });
+
   it('rejects an oversize JSON body with 413', async () => {
     const res = await t.req('POST', '/api/analyses', {
       cookie: coach.cookie,
