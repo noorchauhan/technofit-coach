@@ -1295,3 +1295,41 @@ details summary {
 @media (prefers-reduced-motion: reduce) {
   .overlay-bar button { transition: none; }
 }
+
+/* Joint-angle graphs: a small key and caption beside each chart */
+.curve-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  font: var(--text-data);
+  font-size: 13px;
+  color: var(--ink-muted);
+}
+.curve-key span {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.curve-swatch {
+  width: 28px;
+  height: 8px;
+  overflow: visible;
+}
+.curve-swatch .t-line {
+  stroke: var(--ink);
+  stroke-width: 2;
+}
+.curve-swatch .t-dashed {
+  stroke-dasharray: 6 5;
+}
+.curve-what {
+  margin: 0;
+  max-width: 62ch;
+}
+.trend .t-zero {
+  stroke: var(--line);
+  stroke-dasharray: 2 4;
+}
+.trend .t-up {
+  font-size: 11px;
+}

@@ -38,6 +38,12 @@ export function FormScoreCard({ score }: { score: FormScoreT }) {
 }
 
 const CURVE_LABEL = { knee: 'Knee bend', hip: 'Hip flexion', elbow: 'Elbow bend' } as const;
+/** What a line on each graph shows, in plain words, plus what "higher" means. */
+const CURVE_MEANING = {
+  knee: { limb: 'leg', up: 'more bent', what: 'How bent the knee is. 0° is a straight leg. The big hump is the leg folding up to swing through.' },
+  hip: { limb: 'leg', up: 'thigh forward', what: 'Where the thigh points. Above 0° the thigh is in front of the body; below 0° it is behind, pushing off.' },
+  elbow: { limb: 'arm', up: 'more bent', what: 'How bent the elbow is. 0° is a straight arm; a steady line means a relaxed, even arm swing.' },
+} as const;
 
 /** Joint angle over the gait cycle, foot strike to the next foot strike; left solid, right dashed. */
 export function CycleCurvesCard({ curves }: { curves: CycleCurve[] }) {
@@ -45,11 +51,11 @@ export function CycleCurvesCard({ curves }: { curves: CycleCurve[] }) {
   const c = curves.find((x) => x.key === key) ?? curves[0];
   if (!c) return null;
   const W = 326,
-    H = 180,
+    H = 190,
     L = 34,
     R = 316,
-    T = 12,
-    B = 150;
+    T = 30, // room above the plot for the "↑ more bent" hint
+    B = 160;
   const all = [...c.L, ...c.R].filter(Number.isFinite);
   let lo = Math.min(...all),
     hi = Math.max(...all);
@@ -72,6 +78,21 @@ export function CycleCurvesCard({ curves }: { curves: CycleCurve[] }) {
           </button>
         ))}
       </div>
+      <div className="curve-key" aria-hidden="true">
+        <span>
+          <svg viewBox="0 0 28 8" className="curve-swatch">
+            <line x1="1" x2="27" y1="4" y2="4" className="t-line" />
+          </svg>
+          Left {CURVE_MEANING[c.key].limb}
+        </span>
+        <span>
+          <svg viewBox="0 0 28 8" className="curve-swatch">
+            <line x1="1" x2="27" y1="4" y2="4" className="t-line t-dashed" />
+          </svg>
+          Right {CURVE_MEANING[c.key].limb}
+        </span>
+      </div>
+      <p className="small curve-what">{CURVE_MEANING[c.key].what}</p>
       <div className="trend">
         <svg
           viewBox={`0 0 ${W} ${H}`}
@@ -79,6 +100,15 @@ export function CycleCurvesCard({ curves }: { curves: CycleCurve[] }) {
           aria-label={`${CURVE_LABEL[c.key]} over one stride, from foot strike to the next foot strike. Peak left ${peak(c.L) ?? 'n/a'} degrees, right ${peak(c.R) ?? 'n/a'} degrees.`}
         >
           <line x1={L} x2={R} y1={B} y2={B} className="t-axis-line" />
+          {lo < 0 && hi > 0 && <line x1={L} x2={R} y1={y(0)} y2={y(0)} className="t-axis-line t-zero" />}
+          {lo < 0 && hi > 0 && (
+            <text x={L - 6} y={y(0) + 4} textAnchor="end" className="t-axis">
+              0°
+            </text>
+          )}
+          <text x={L} y={12} className="t-axis t-up">
+            ↑ {CURVE_MEANING[c.key].up}
+          </text>
           {c.L.length > 0 && <path d={path(c.L)} className="t-line" />}
           {c.R.length > 0 && <path d={path(c.R)} className="t-line t-dashed" />}
           <text x={L} y={H - 8} className="t-axis">
@@ -99,7 +129,7 @@ export function CycleCurvesCard({ curves }: { curves: CycleCurve[] }) {
         </svg>
       </div>
       <p className="small">
-        Left solid, right dashed. Averaged over every full stride. Close lines mean an even stride. Elbow and hip angles from one camera are rough.
+        Left to right is one full stride, from a foot strike to the same foot’s next strike. Averaged over every full stride. When the two lines sit close together, both sides move alike. Elbow and hip angles from one camera are rough.
       </p>
     </section>
   );
