@@ -67,3 +67,4 @@
 
 - Real runners against force plates (Fukuchi 2017, 6 runners × 3 speeds; markers projected to a side camera at 60 and 150 fps). Default (Ochy) method, after speed calibration: cadence MAE 0.05 spm; contact time MAE 12 ms per trial and 13 ms per step (held-out 14 ms); foot strike angle MAE 2.3–2.5°. Details and limits in `docs/DECISIONS.md`.
 - Default event method is now the Ochy method, speed-calibrated. `ENGINE_VERSION` 1.3.0. Force-plate gate tests on two fixtures (9 and 16 km/h). 177 tests pass.
+- Real smartphone keypoints at 30 fps (Zenodo, 6 people, OptiTrack truth via a marker rule checked on force plates): contact-time MAE 26 ms per 15 s clip, which matches Ochy's published 30 ms. Scripts in `scripts/validation/`.
