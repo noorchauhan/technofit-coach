@@ -213,3 +213,16 @@ export const STATE_WORD: Record<'within' | 'close' | 'outside' | 'info', string>
 };
 
 export const QUALITY_WORD: Record<'good' | 'fair' | 'poor', string> = { good: 'good', fair: 'fair', poor: 'poor' };
+
+/** "ideal 154 to 175", or "ideal up to 10.0" when the range starts at zero (one-sided). */
+export function rangeText(key: string, band: [number, number]): string {
+  return band[0] === 0 ? `up to ${formatValue(key, band[1])}` : `${formatValue(key, band[0])} to ${formatValue(key, band[1])}`;
+}
+
+/** Smallest left/right gap that matters, per unit: small angles make big percentages out of nothing. */
+const MIN_SIDE_GAP: Record<string, number> = { '°': 2, ms: 10, cm: 0.5, '%': 1.5, 'steps/min': 2 };
+/** Uneven only when the gap is over 10% AND bigger than the smallest gap that matters for that unit. */
+export function sidesUneven(key: string, left: number, right: number, symmetryPct: number): boolean {
+  const min = MIN_SIDE_GAP[METRIC_INFO[key]?.unitLabel ?? ''] ?? 0;
+  return symmetryPct > 10 && Math.abs(left - right) > min;
+}

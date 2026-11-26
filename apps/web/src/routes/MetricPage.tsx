@@ -1,5 +1,5 @@
 import { Link, useParams } from 'react-router-dom';
-import { METRIC_INFO, formatValue, metricName } from '@stridewise/shared';
+import { METRIC_INFO, formatValue, metricName, rangeText } from '@stridewise/shared';
 import { api } from '../api/client';
 import { MobileBar } from '../components/Layout';
 import { ErrorState, Loading, StateMark } from '../components/ui';
@@ -60,7 +60,7 @@ export function MetricPage() {
                 <span>{info.scaleLow}</span>
                 {m.band && (
                   <span>
-                    ideal {formatValue(key, m.band[0])} to {formatValue(key, m.band[1])}
+                    ideal {rangeText(key, m.band)}
                   </span>
                 )}
                 <span>{info.scaleHigh}</span>
@@ -90,8 +90,8 @@ export function MetricPage() {
           <h2 className="label">How it was measured</h2>
           <p className="small">{info.how}</p>
           <dl className="facts">
-            <dt>Strides used</dt>
-            <dd>{m.perStride.length || d.strideCount}</dd>
+            <dt>Steps used</dt>
+            <dd>{m.perStride.length || d.strideCount * 2}</dd>
             {range && (
               <>
                 <dt>Range across strides</dt>

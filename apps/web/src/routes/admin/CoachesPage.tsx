@@ -131,7 +131,7 @@ export function CoachesPage() {
           {deleted && <Notice kind="info">{deleted}</Notice>}
           {users.data && (
             <div className="table-wrap">
-              <table className="table">
+              <table className="table table-stack">
                 <thead>
                   <tr>
                     <th scope="col">Account</th>
@@ -148,11 +148,13 @@ export function CoachesPage() {
                         <br />
                         <span className="small">{u.email}</span>
                       </td>
-                      <td>
+                      <td data-label="Status">
                         <Status u={u} />
                       </td>
-                      <td className={u.lastLoginAt ? 'mono' : 'small'}>{u.lastLoginAt ? fmtDate(u.lastLoginAt) : 'Never'}</td>
-                      <td>
+                      <td data-label="Last login" className={u.lastLoginAt ? 'mono' : 'small'}>
+                        {u.lastLoginAt ? fmtDate(u.lastLoginAt) : 'Never'}
+                      </td>
+                      <td data-label="Actions">
                         {u.id === me?.id ? (
                           <span className="small">You</span>
                         ) : confirm?.id === u.id ? (

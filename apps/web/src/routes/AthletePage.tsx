@@ -4,9 +4,19 @@ import { api } from '../api/client';
 import { MobileBar } from '../components/Layout';
 import { EmptyState, ErrorState, Loading, StateMark } from '../components/ui';
 import { TrendChart, trendFrom } from '../components/metrics';
-import { fmtDate, fmtPace, useAsync, useDocumentTitle, firstName } from '../lib/useAsync';
+import { dayHeading, fmtPace, fmtTime, useAsync, useDocumentTitle, firstName } from '../lib/useAsync';
 
 const KEY_TRENDS = ['cadence', 'overstride_shank_angle', 'vertical_oscillation', 'ground_contact_time', 'trunk_lean'];
+
+/** Newest first, grouped under "Today", "Yesterday" or the date. */
+function groupByDay<T extends { createdAt: number }>(items: T[]): [string, T[]][] {
+  const out = new Map<string, T[]>();
+  for (const it of items.slice().sort((a, b) => b.createdAt - a.createdAt)) {
+    const k = dayHeading(it.createdAt);
+    out.set(k, [...(out.get(k) ?? []), it]);
+  }
+  return [...out.entries()];
+}
 
 export function AthletePage() {
   const { id = '' } = useParams();
@@ -65,33 +75,39 @@ export function AthletePage() {
                   <h2 id="hist-h" className="title">
                     Analyses
                   </h2>
-                  <ul className="stack" role="list" style={{ listStyle: 'none', margin: 0, padding: 0 }}>
-                    {list.map((h) => {
-                      const top = h.priorities[0];
-                      const tm = h.metrics.find((m) => m.key === top);
-                      return (
-                        <li key={h.id}>
-                          <Link to={`/analyses/${h.id}`} className="card">
-                            <div className="row-between">
-                              <span className="heading">{h.view === 'side' ? 'Side view' : 'Back view'}</span>
-                              <span className="mono">{fmtDate(h.createdAt)}</span>
-                            </div>
-                            <span className="unit">
-                              {h.surface} · {h.speedKmh ? `${h.speedKmh} km/h · ` : ''}
-                              {h.fps} fps · {h.strideCount} strides · quality {h.qualityOverall}
-                            </span>
-                            {tm ? (
-                              <span>
-                                Focus: {metricName(top)} {formatValue(top, tm.value, tm.label)} {METRIC_INFO[top]?.unitLabel} <StateMark state={tm.state} />
-                              </span>
-                            ) : (
-                              <span className="small">Everything scored is within range.</span>
-                            )}
-                          </Link>
-                        </li>
-                      );
-                    })}
-                  </ul>
+                  {/* newest first, grouped by day; one line per run: time, view, the one focus */}
+                  {groupByDay(list).map(([day, runs]) => (
+                    <section key={day} className="run-day" aria-label={day}>
+                      <h3 className="label">{day}</h3>
+                      <ul className="run-list" role="list">
+                        {runs.map((h) => {
+                          const top = h.priorities[0];
+                          const tm = h.metrics.find((m) => m.key === top);
+                          return (
+                            <li key={h.id}>
+                              <Link to={`/analyses/${h.id}`} className="run-row">
+                                <span className="run-time mono">{fmtTime(h.createdAt)}</span>
+                                <span className="run-main">
+                                  <span className="run-view">{h.view === 'side' ? 'Side view' : 'Back view'}</span>
+                                  {tm ? (
+                                    <span className="run-focus">
+                                      {metricName(top)} {formatValue(top, tm.value, tm.label)}
+                                      {METRIC_INFO[top]?.unitLabel ? ` ${METRIC_INFO[top]?.unitLabel}` : ''} <StateMark state={tm.state} />
+                                    </span>
+                                  ) : (
+                                    <span className="run-focus small">All scored measures within range</span>
+                                  )}
+                                </span>
+                                <span className="run-go" aria-hidden="true">
+                                  ›
+                                </span>
+                              </Link>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </section>
+                  ))}
                 </section>
                 <aside className="stack" aria-label="Trends">
                   {side.length >= 2 ? (

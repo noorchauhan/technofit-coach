@@ -1745,3 +1745,148 @@ details summary {
 .pw-toggle:focus-visible {
   outline: 2px solid var(--ink);
 }
+
+/* athlete page: runs grouped by day, one compact row each */
+.run-day {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.run-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+.run-list li + li {
+  border-top: 1px solid var(--line);
+}
+.run-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  min-height: 64px;
+  padding: var(--space-2) var(--space-4);
+  color: var(--ink);
+  text-decoration: none;
+}
+.run-row:hover {
+  background: var(--chalk);
+}
+.run-row:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: -2px;
+}
+.run-time {
+  flex: none;
+  width: 3.4em;
+  color: var(--ink-muted);
+}
+.run-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+.run-view {
+  font: 600 16px/22px var(--font-sans);
+}
+.run-focus {
+  color: var(--ink-muted);
+  font-size: 15px;
+}
+.run-go {
+  flex: none;
+  font-size: 24px;
+  color: var(--ink-muted);
+}
+
+/* report: secondary content behind one disclosure */
+.more-detail {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--paper);
+}
+.more-detail > summary {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 56px;
+  padding: var(--space-4);
+  cursor: pointer;
+  list-style: none;
+}
+.more-detail > summary::-webkit-details-marker {
+  display: none;
+}
+.more-detail > summary .heading::after {
+  content: ' +';
+  color: var(--ink-muted);
+}
+.more-detail[open] > summary .heading::after {
+  content: ' –';
+}
+.more-detail > summary:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: -2px;
+}
+.more-detail > .stack {
+  padding: 0 var(--space-4) var(--space-4);
+}
+@media print {
+  .more-detail > .stack { display: flex; }
+}
+
+@media (min-width: 900px) {
+  .only-mobile {
+    display: none !important;
+  }
+}
+/* tables that turn into stacked cards on phones (admin coach list) */
+@media (max-width: 599px) {
+  .table-stack thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+  .table-stack,
+  .table-stack tbody,
+  .table-stack tr,
+  .table-stack td {
+    display: block;
+    width: 100%;
+  }
+  .table-stack tr {
+    padding: var(--space-4) 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .table-stack td {
+    border: 0;
+    padding: 4px 0;
+  }
+  .table-stack td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    font: var(--text-label);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--ink-muted);
+  }
+  .table-stack .link-btn {
+    min-height: 44px;
+  }
+}
+/* touch targets: inline text buttons get a 44 px hit area on touch screens */
+@media (pointer: coarse) {
+  .link-btn {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+  }
+}

@@ -263,6 +263,9 @@ export default function AnalysePage() {
             {stage === 'setup' && (
               <>
                 {runError && <Notice kind="error">{runError}</Notice>}
+                <div className="only-mobile">
+                  <FilmingGuide view={view} />
+                </div>
                 <section className="card card-gap" aria-labelledby="run-h">
                   <h2 id="run-h" className="label">
                     1 · The run
@@ -290,7 +293,10 @@ export default function AnalysePage() {
                     <Segmented
                       label="Surface"
                       value={surface}
-                      onChange={setSurface}
+                      onChange={(v) => {
+                        setSurface(v);
+                        setErrors((e) => ({ ...e, speed: '' })); // the rule for speed changes with the surface
+                      }}
                       options={[
                         { value: 'treadmill', label: 'Treadmill' },
                         { value: 'overground', label: 'Overground' },
@@ -330,9 +336,9 @@ export default function AnalysePage() {
                         Record a video
                       </button>
                     </div>
-                    <input ref={fileInput} type="file" accept="video/*,.mov,.mp4,.m4v" hidden onChange={(e) => pickFile(e.target.files?.[0])} data-testid="video-input" />
-                    <input ref={recordInput} type="file" accept="video/*" capture="environment" hidden onChange={(e) => pickFile(e.target.files?.[0])} />
-                    <input ref={kpInput} type="file" accept="application/json,.json" hidden onChange={(e) => pickKeypoints(e.target.files?.[0])} data-testid="keypoints-input" />
+                    <input ref={fileInput} type="file" accept="video/*,.mov,.mp4,.m4v" hidden aria-label="Choose a video file" tabIndex={-1} onChange={(e) => pickFile(e.target.files?.[0])} data-testid="video-input" />
+                    <input ref={recordInput} type="file" accept="video/*" capture="environment" hidden aria-label="Record a video" tabIndex={-1} onChange={(e) => pickFile(e.target.files?.[0])} />
+                    <input ref={kpInput} type="file" accept="application/json,.json" hidden aria-label="Choose a keypoints file" tabIndex={-1} onChange={(e) => pickKeypoints(e.target.files?.[0])} data-testid="keypoints-input" />
                     <span className="small">MP4 or MOV, 8 to 15 seconds. Only the first 20 seconds are analysed.</span>
                     <button type="button" className="link-btn small" onClick={() => kpInput.current?.click()}>
                       Or import a keypoints file from the lab
@@ -371,7 +377,11 @@ export default function AnalysePage() {
             )}
           </div>
           <aside className="stack">
-            {!busy && <FilmingGuide view={view} />}
+            {!busy && (
+              <div className="no-mobile">
+                <FilmingGuide view={view} />
+              </div>
+            )}
             <QualityChecks checks={checks} pending={stage === 'running' || !checks} />
           </aside>
         </div>

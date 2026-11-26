@@ -15,7 +15,7 @@ const ADMIN = { email: 'admin@e2e.test', initial: 'e2e-initial-pass-123', final:
 async function login(page: Page, email: string, password: string) {
   await page.goto('/login');
   await page.getByLabel('Email').fill(email);
-  await page.getByLabel('Password').fill(password);
+  await page.getByLabel('Password', { exact: true }).fill(password);
   await page.getByRole('button', { name: 'Log in' }).click();
 }
 
@@ -32,7 +32,8 @@ async function adminLogin(page: Page) {
     .then(() => true)
     .catch(() => false);
   if (changed) {
-    await page.getByLabel('One-time password').fill(ADMIN.initial);
+    // straight after a one-time password the current one is not asked for again
+    await expect(page.getByLabel('Current password')).toHaveCount(0);
     await page.getByLabel('New password', { exact: true }).fill(ADMIN.final);
     await page.getByLabel('New password again').fill(ADMIN.final);
     await page.getByRole('button', { name: 'Save password' }).click();
@@ -60,7 +61,7 @@ test('admin to coach to report to share to logout', async ({ page, browser }, in
   // coach logs in and must change password
   await login(page, coachEmail, otp);
   await expect(page).toHaveURL(/\/change-password$/);
-  await page.getByLabel('One-time password').fill(otp);
+  await expect(page.getByLabel('Current password')).toHaveCount(0);
   await page.getByLabel('New password', { exact: true }).fill('coach-pass-7890');
   await page.getByLabel('New password again').fill('coach-pass-7890');
   await page.getByRole('button', { name: 'Save password' }).click();
@@ -113,7 +114,7 @@ test('admin to coach to report to share to logout', async ({ page, browser }, in
   await page.goto(reportUrl);
 
   // share: first name only, works without a session
-  await page.getByRole('button', { name: 'Share report' }).click();
+  await page.locator('button:visible', { hasText: /^Share( report)?$/ }).first().click();
   await page.getByRole('button', { name: 'Create link' }).click();
   const shareUrl = (await page.getByLabel('Share link').innerText()).trim();
   expect(shareUrl).toContain('/share/');
@@ -137,7 +138,9 @@ test('keyboard reaches the login controls in order', async ({ page }) => {
   await page.keyboard.press('Tab');
   await expect(page.getByLabel('Email')).toBeFocused();
   await page.keyboard.press('Tab');
-  await expect(page.getByLabel('Password')).toBeFocused();
+  await expect(page.getByLabel('Password', { exact: true })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'Show password' })).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(page.getByRole('button', { name: 'Log in' })).toBeFocused();
 });

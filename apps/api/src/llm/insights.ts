@@ -180,10 +180,11 @@ export async function generateInsight(deps: Deps, a: AnalysisRow, athlete: Athle
   if (cachedLlm) return recordFromRow(cachedLlm, true);
 
   const provider = deps.provider(providerName, await resolveApiKey(deps, providerName));
-  let fallbackReason: string | null = null;
-  if (!provider) fallbackReason = 'No API key is set for the AI provider';
-  else if (!model) fallbackReason = 'No AI model is set';
-  else fallbackReason = await overMonthlyLimit(deps, a.coachId, s);
+  let fallbackReason: string | null = !provider
+    ? 'No API key is set for the AI provider'
+    : !model
+      ? 'No AI model is set'
+      : await overMonthlyLimit(deps, a.coachId, s);
 
   if (fallbackReason) {
     const cachedRules = existing.find((r) => r.source === 'rules');

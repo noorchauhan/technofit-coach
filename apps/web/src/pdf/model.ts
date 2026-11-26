@@ -3,7 +3,7 @@
  * Privacy: first name only, no goals or notes (same rules as share links).
  */
 import { decodeKeypoints, type Frame } from '@stridewise/biomech';
-import { METRIC_INFO, STATE_WORD, formatValue, metricName, type AnalysisDetail, type CycleCurve, type Drill, type InsightRecord, type KeypointsFileT } from '@stridewise/shared';
+import { METRIC_INFO, STATE_WORD, formatValue, metricName, rangeText, sidesUneven, type AnalysisDetail, type CycleCurve, type Drill, type InsightRecord, type KeypointsFileT } from '@stridewise/shared';
 import { scaleDomain } from '../components/metrics';
 import { chooseDrills, sortMetrics } from '../components/report';
 import { drawSkeleton, nearSideOf, smoothAt, footPoint } from '../lib/draw';
@@ -48,7 +48,7 @@ export type ReportModel = {
   score: { overall: number; areas: { label: string; score: number }[] } | null;
   curves: CycleCurve[];
   metrics: PdfMetric[];
-  symmetry: { name: string; left: string; right: string; diff: number }[];
+  symmetry: { name: string; left: string; right: string; diff: number; uneven: boolean }[];
   drills: { title: string; description: string; forWhat: string }[];
   images: PdfImage[];
   engine: string;
@@ -78,7 +78,7 @@ export async function buildModel(d: Detailish, firstName: string, insight: Insig
         state: m.state,
         stateWord: m.state === 'info' ? 'For context' : STATE_WORD[m.state],
         band: m.band,
-        bandText: m.band ? `ideal ${formatValue(m.key, m.band[0])} to ${formatValue(m.key, m.band[1])}` : 'not scored',
+        bandText: m.band ? `ideal ${rangeText(m.key, m.band)}` : 'not scored',
         domain: scaleDomain(m.value, m.band),
         confidence: m.confidence,
         direction: m.direction,
@@ -113,7 +113,7 @@ export async function buildModel(d: Detailish, firstName: string, insight: Insig
     metrics,
     symmetry: d.metrics
       .filter((m) => m.left !== undefined && m.right !== undefined && m.symmetryPct !== undefined && m.key !== 'cadence')
-      .map((m) => ({ name: METRIC_INFO[m.key]?.short ?? metricName(m.key), left: formatValue(m.key, m.left!), right: formatValue(m.key, m.right!), diff: m.symmetryPct! })),
+      .map((m) => ({ name: METRIC_INFO[m.key]?.short ?? metricName(m.key), left: formatValue(m.key, m.left!), right: formatValue(m.key, m.right!), diff: m.symmetryPct!, uneven: sidesUneven(m.key, m.left!, m.right!, m.symmetryPct!) })),
     drills: drills.map((x) => ({ title: x.title, description: x.description, forWhat: x.targets.map((t) => METRIC_INFO[t]?.short ?? metricName(t)).join(', ') })),
     images: await keyframeImages(d, kp),
     engine: d.engineVersion,

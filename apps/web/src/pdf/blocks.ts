@@ -255,7 +255,7 @@ export function symmetryTable(k: Kit, t: Theme, m: ReportModel, x: number, y: nu
   let h = 14;
   k.line(x, y + h - 3, x + w, y + h - 3, { color: t.rule, width: 0.6 });
   for (const r of m.symmetry) {
-    const flag = r.diff > 10;
+    const flag = r.uneven;
     k.text(r.name, x, y + h + 2, { size: 8.5, color: t.fg, maxWidth: cols[1] - 6, maxLines: 1 });
     k.text(r.left, x + cols[1], y + h + 2, { size: 8.5, font: k.f.mono, color: t.fg });
     k.text(r.right, x + cols[2], y + h + 2, { size: 8.5, font: k.f.mono, color: t.fg });
@@ -263,7 +263,7 @@ export function symmetryTable(k: Kit, t: Theme, m: ReportModel, x: number, y: nu
     h += 17;
     k.line(x, y + h, x + w, y + h, { color: t.rule, width: 0.4 });
   }
-  k.text('Differences above 10% are flagged. Small differences are normal.', x, y + h + 5, { size: 7, font: k.f.mono, color: t.muted });
+  k.text('Flagged when one side differs by more than 10% and by a meaningful amount. Small differences are normal.', x, y + h + 5, { size: 7, font: k.f.mono, color: t.muted });
   return h + 18;
 }
 

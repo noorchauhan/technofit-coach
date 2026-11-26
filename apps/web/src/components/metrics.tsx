@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { METRIC_INFO, STATE_WORD, formatValue, metricName, type MetricResultT, type AnalysisSummary } from '@stridewise/shared';
+import { METRIC_INFO, STATE_WORD, formatValue, metricName, rangeText, sidesUneven, type MetricResultT, type AnalysisSummary } from '@stridewise/shared';
 import { StateMark } from './ui';
 import { STYLE_TEXT, type RunningStyle } from '@stridewise/biomech';
 import { fmtShortDate } from '../lib/useAsync';
@@ -103,7 +103,7 @@ export function MetricCard({ m, href }: { m: MetricResultT; href?: string }) {
         </>
       )}
       <span className="small">
-        {m.band ? `Ideal ${formatValue(m.key, m.band[0])} to ${formatValue(m.key, m.band[1])} · ` : ''}confidence {m.confidence}
+        {m.band ? `Ideal ${rangeText(m.key, m.band)} · ` : ''}confidence {m.confidence}
       </span>
     </>
   );
@@ -125,7 +125,7 @@ export function SymmetryCard({ metrics }: { metrics: MetricResultT[] }) {
       <h2 id="sym-h" className="heading">
         Left and right
       </h2>
-      <p className="small">Differences above 10% are flagged. Small differences are normal.</p>
+      <p className="small">Flagged when one side differs by more than 10% and by a meaningful amount. Small differences are normal.</p>
       <div className="table-wrap">
         <table className="table">
           <thead>
@@ -138,7 +138,7 @@ export function SymmetryCard({ metrics }: { metrics: MetricResultT[] }) {
           </thead>
           <tbody>
             {rows.map((m) => {
-              const flag = (m.symmetryPct ?? 0) > 10;
+              const flag = sidesUneven(m.key, m.left!, m.right!, m.symmetryPct ?? 0);
               return (
                 <tr key={m.key}>
                   <td>{METRIC_INFO[m.key]?.short ?? metricName(m.key)}</td>

@@ -5,7 +5,7 @@ import { MetricCard, SymmetryCard } from './metrics';
 import { CycleCurvesCard, FormScoreCard } from './insights';
 import { SkeletonStage } from './SkeletonStage';
 import { Loading, QualityBadge } from './ui';
-import { fmtDate } from '../lib/useAsync';
+import { fmtDateTime } from '../lib/useAsync';
 
 type Detailish = Omit<AnalysisDetail, 'athlete' | 'athleteId'> & { athleteId?: string };
 
@@ -35,8 +35,8 @@ export function ReportHeader({ d, title, crumb, actions }: { d: Detailish; title
         {crumb && <span className="small">{crumb}</span>}
         <h1 className="page-title">{title}</h1>
         <span className="unit">
-          {fmtDate(d.createdAt)} · {d.surface}
-          {d.speedKmh ? ` · ${d.speedKmh} km/h` : ''} · {d.fps} fps · {d.strideCount} strides
+          {fmtDateTime(d.createdAt)} · {d.surface === 'treadmill' ? 'Treadmill' : 'Overground'}
+          {d.speedKmh ? ` · ${d.speedKmh} km/h` : ''}
         </span>
       </div>
       <QualityBadge overall={d.qualityOverall} />
@@ -247,6 +247,9 @@ export function ReportBody({
   const { kp, err } = useKeypoints(keypointsUrl);
   const drills = chooseDrills(d, insight);
   const metrics = sortMetrics(d);
+  // scored measures (with a range) first; "for context" ones live under More detail
+  const scored = metrics.filter((m) => m.state !== 'info');
+  const context = metrics.filter((m) => m.state === 'info');
   const blockedFoot = d.quality.checks.find((c) => c.key === 'feet_visible' && c.status === 'fail');
   return (
     <>
@@ -282,33 +285,60 @@ export function ReportBody({
           </ul>
         </section>
       )}
-      {(d.score || d.curves.length > 0) && (
-        <section className="split split-even" aria-label="Form score and joint curves">
-          {d.score && <FormScoreCard score={d.score} />}
-          {d.curves.length > 0 && <CycleCurvesCard curves={d.curves} />}
-        </section>
-      )}
       <section className="stack" aria-labelledby="m-h">
         <h2 id="m-h" className="title">
           Measurements
         </h2>
         <p className="small">
-          The boxed zone on each scale is the ideal range for this pace. Values are the median of {d.strideCount} strides.
+          The boxed zone on each scale is the ideal range for this pace.
           {blockedFoot ? ' Foot measures are left out because the feet were not clear.' : ''}
         </p>
         <div className="grid-cards">
-          {metrics.map((m) => (
+          {scored.map((m) => (
             <MetricCard key={m.key} m={m} href={metricHref?.(m.key)} />
           ))}
         </div>
       </section>
-      <SymmetryCard metrics={d.metrics} />
       <DrillsSection drills={drills} />
-      <p className="small">
-        Measured with engine {d.engineVersion}
-        {d.eventMethod === 'stridewise' ? ' using foot-height events' : ''}
-        {d.promptVersion ? `, notes prompt ${d.promptVersion}` : ''}. A coaching aid from one camera, not a medical assessment.
-      </p>
+      {/* everything else, one tap away: keeps the report short on a phone */}
+      <details className="more-detail">
+        <summary>
+          <span className="heading">More detail</span>
+          <span className="small">
+            {[d.score ? 'form score' : '', d.curves.length ? 'joint angles' : '', context.length ? `${context.length} more measures` : '', 'left and right']
+              .filter(Boolean)
+              .join(', ')}
+          </span>
+        </summary>
+        <div className="stack">
+          {(d.score || d.curves.length > 0) && (
+            <section className="split split-even" aria-label="Form score and joint curves">
+              {d.score && <FormScoreCard score={d.score} />}
+              {d.curves.length > 0 && <CycleCurvesCard curves={d.curves} />}
+            </section>
+          )}
+          {context.length > 0 && (
+            <section className="stack" aria-labelledby="ctx-h">
+              <h3 id="ctx-h" className="heading">
+                For context
+              </h3>
+              <p className="small">Shown for context, not scored against a range.</p>
+              <div className="grid-cards">
+                {context.map((m) => (
+                  <MetricCard key={m.key} m={m} href={metricHref?.(m.key)} />
+                ))}
+              </div>
+            </section>
+          )}
+          <SymmetryCard metrics={d.metrics} />
+          <p className="small">
+            {d.fps} fps · {d.strideCount} strides · engine {d.engineVersion}
+            {d.eventMethod === 'stridewise' ? ' (foot-height events)' : ''}
+            {d.promptVersion ? ` · notes prompt ${d.promptVersion}` : ''}
+          </p>
+        </div>
+      </details>
+      <p className="small">A coaching aid from one camera, not a medical assessment.</p>
     </>
   );
 }

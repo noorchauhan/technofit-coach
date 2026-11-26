@@ -46,7 +46,7 @@ export function BandsPage() {
           <h1 className="page-title">Reference ranges</h1>
           <p className="small">
             Ranges are stored at 10 km/h and shift by “per km/h” for other paces. Within the range is “within”, up to one tolerance outside is “close”, beyond
-            that “outside”. A blank direction word means that side is not penalised. Verified rows come from published studies (docs/ML_RESEARCH.md);
+            that “outside”. A blank direction word means that side is not penalised. Verified rows come from published studies;
             convention rows are starting defaults. Have a physiotherapist or biomechanist review them.
           </p>
         </div>
