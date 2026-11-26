@@ -88,7 +88,7 @@ export default function LabelPage() {
     if (pts) {
       ctx.save();
       ctx.scale(w / size.w, h / size.h);
-      drawSkeleton(ctx, pts, { nearSide: 'L' });
+      drawSkeleton(ctx, pts, { nearSide: 'L', look: 'lines' }); // raw keypoints: labelling needs the exact points
       ctx.restore();
     }
     const here = labels.filter((l) => l.frame === frame).map(NAME).join(', ');

@@ -9,6 +9,7 @@ import {
   checkInsight,
   insightInput as insightInputSchema,
   insightOutput,
+  storedInsightOutput,
   insightRecord,
   metricResult,
   qualityReport,
@@ -46,7 +47,7 @@ export const resultExtra = z.object({
 export function recordFromRow(r: InsightRow, cached: boolean): InsightRecord {
   return insightRecord.parse({
     source: r.source,
-    output: parseJson(insightOutput, r.outputJson, 'insight'),
+    output: parseJson(storedInsightOutput, r.outputJson, 'insight'),
     provider: r.provider,
     model: r.model,
     promptVersion: r.promptVersion,
@@ -64,9 +65,10 @@ export async function latestInsight(deps: Deps, analysisId: string): Promise<Ins
 /**
  * Coaching notes are written once per analysis and stored. Every later request returns the stored notes:
  * changing the model, the drill library or the API key never rewrites them, and opening a report never
- * calls the AI again. The one exception is an explicit request to replace rule-based notes with AI notes
- * (`regenerate`); AI-written notes are never rewritten. Concurrent requests for the same analysis share
- * one generation, so two tabs cannot both call the AI.
+ * calls the AI again. The exceptions are explicit requests (`regenerate`) to replace rule-based notes with
+ * AI notes, or to rewrite notes from an older prompt version once with the current one (this is how notes
+ * written before prompt 1.1.0 gain the plain-language summary). Concurrent requests for the same analysis
+ * share one generation, so two tabs cannot both call the AI.
  */
 const inflight = new Map<string, Promise<InsightRecord>>();
 
@@ -75,7 +77,8 @@ export function ensureInsight(deps: Deps, a: AnalysisRow, athlete: AthleteRow, o
   if (running) return running;
   const job = (async () => {
     const stored = await latestInsight(deps, a.id);
-    if (stored && !(opts.regenerate && stored.source === 'rules')) return stored;
+    const outdated = stored ? stored.source === 'rules' || stored.promptVersion !== PROMPT_VERSION : false;
+    if (stored && !(opts.regenerate && outdated)) return stored;
     return generateInsight(deps, a, athlete);
   })().finally(() => inflight.delete(a.id));
   inflight.set(a.id, job);
@@ -101,7 +104,14 @@ export async function buildInputFor(deps: Deps, a: AnalysisRow, athlete: Athlete
       }
     : undefined;
   const input = buildInsightInput({
-    athlete: { heightCm: athlete.heightCm, weightKg: athlete.weightKg, typicalPaceSPerKm: athlete.typicalPaceSPerKm, goals: athlete.goals },
+    athlete: {
+      heightCm: athlete.heightCm,
+      weightKg: athlete.weightKg,
+      typicalPaceSPerKm: athlete.typicalPaceSPerKm,
+      goals: athlete.goals,
+      notes: athlete.notes,
+      name: athlete.name,
+    },
     capture: { view: a.view, surface: a.surface, fps: a.fps, strides: a.strideCount },
     quality,
     metrics,

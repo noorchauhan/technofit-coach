@@ -25,6 +25,8 @@ function validFor(input: InsightInput) {
     progress_note: '',
     retest_in_weeks: 4,
     caveats: [],
+    simple_explanation: 'Your running looks relaxed. Try to let each foot land a little closer under your body, like stepping onto a moving walkway.',
+    goal_link: input.athlete.goal ? 'Smoother steps make the long run feel easier.' : '',
   };
 }
 
@@ -88,15 +90,16 @@ describe('insights', () => {
     expect(row).toMatchObject({ tokens_in: 100, tokens_out: 50, prompt_version: PROMPT_VERSION });
   });
 
-  it('the LLM input carries no name, email, notes or date of birth', async () => {
+  it('the LLM input carries no name, email or date of birth; goal and redacted notes are included', async () => {
     await setModel();
     const p = mockProvider([validFor]);
     t.mock.provider = p;
     await t.req('POST', `/api/analyses/${analysisId}/insights`, { cookie: coach.cookie, json: {} });
     const sent = JSON.stringify(p.calls[0].input);
     expect(sent).not.toContain('Riya');
-    expect(sent).not.toContain('private note');
     expect(sent).not.toContain('example.test');
+    expect(p.calls[0].input.athlete.goal).toBe('first half marathon');
+    expect(p.calls[0].input.athlete.coach_notes).toBe('private note');
     expect(p.calls[0].input.allowed_drills.length).toBe(14);
   });
 

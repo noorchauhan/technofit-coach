@@ -84,3 +84,15 @@
     - each label sits in an ink pill with a hairline leader, placed on the side farthest from the figure.
   - The frame label is a pill, with a volt dot during live analysis.
 - Display only: no engine numbers changed. The overlay's knee angle is the raw per-frame angle, not the filtered metric.
+
+## Notes prompt 1.1.0 and overlay redesign (2026-11-26)
+
+- Coaching notes now include:
+  - a plain-language summary for the athlete;
+  - a goal line;
+  - context from the redacted coach notes.
+- PROMPT_VERSION is 1.1.0. Older notes get an "Add a plain-language summary" button.
+- Fixed Claude notes always falling back to rules: the number check had rejected "60 fps" advice.
+- Real AI notes were regenerated for the five local analyses (Claude Haiku 5.5, prompt 1.1.0).
+- Overlay redesign: soft body figure, foot path, contact glow, angle chips, overlay controls and a legend; display-only smoothing.
+- 182 unit tests and 4 e2e tests pass.

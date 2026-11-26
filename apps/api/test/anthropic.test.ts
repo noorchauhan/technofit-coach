@@ -20,6 +20,8 @@ const good = {
   progress_note: '',
   retest_in_weeks: 4,
   caveats: [],
+  simple_explanation: 'Your step rhythm suits this pace. Keep your steps quick and light, like running over warm sand.',
+  goal_link: '',
 };
 
 function stub(reply: { stop_reason?: string; text?: string; status?: number }) {

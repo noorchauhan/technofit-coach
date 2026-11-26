@@ -131,3 +131,30 @@ The project owner asked for a system built from Ochy's published techniques and 
 - **Result on real phone keypoints, default method:** contact-time MAE 26 ms over 48 app-length 15 s clips, and 28 ms over the 6 full 2-minute trials. Errors run from −39 to +37 ms per person, with no consistent sign, so no further calibration was applied. This matches Ochy's published 30 ms (at 60 Hz). At 30 fps a frame is 33 ms, and the engine already marks contact time as low confidence below 50 fps. Foot strike angle cannot be tested on this data, because COCO-17 has no heel or toe points.
 - **Walking guard note:** two of the 8 km/h trials (04, 08) have contact longer than a step, meaning double support, so they are fast walking at the walk–run transition. The guard did not refuse them (pelvis-phase score 0.43 and 0.61). They were kept in the contact-time numbers; refusing them would need more borderline examples than two. A borderline warning was tested and rejected. On 15 s clips, the walkers' scores fall inside the runners' ranges. Engine duty factor (contact ÷ step time): walkers 0.91–1.01, runners 0.84–1.04. Pelvis-phase score: walkers 0.40–0.62, runners 0.25–0.91. Any threshold that flags the walkers also flags real runners (subjects 02, 05, 06), so the guard stays as it is. It still refuses ordinary walking (12 of 12 at 2–5 km/h). Running at the walk–run transition speed is a known limit.
 - **Still open:** phone video at 60 fps or more, with force plates or hand-labelled events (`/lab/label` + `pnpm compare`), to confirm the 60/120 fps targets with pose error included.
+
+## Coaching notes prompt 1.1.0: plain-language summary, goals and coach notes (2026-11-26)
+
+- **Two new output fields.**
+  - `simple_explanation`: 4–6 sentences for the athlete, in everyday words, with no metric names or numbers. The server rejects digits in it.
+  - `goal_link`: how the top focus serves the athlete's goal. It must be empty when there is no goal.
+  - The rule-based fallback writes both from templates.
+- **Coach notes now reach the AI.** This was requested by the owner, and it reverses the earlier "notes are never sent" rule.
+  - Before sending, `redactNotes` swaps the athlete's name parts for "the athlete" and removes emails, phone numbers and links. The text is capped at 500 characters.
+  - The athlete form hint now says this.
+  - Shared reports still omit goals and notes: the share route blanks `goal_link`, and the prompt keeps `simple_explanation` to general words like "your race".
+- **Stored 1.0.0 notes still read.** `storedInsightOutput` fills the new fields with empty strings.
+  - The one-time `regenerate` request now also rewrites notes from an older prompt version, so a coach can add the summary with one click.
+  - Current AI notes are still never rewritten.
+- **Bug found while testing with real Claude calls.** Haiku's notes were failing the number check every time because they advised "re-film at 60 fps", and 60 is not in the input. So reports silently fell back to rule-based notes. Filming-advice frame rates (30, 60, 120, 240) are now allowed. Real Haiku generations now pass on all five local analyses.
+
+## Overlay look (2026-11-26)
+
+- The default overlay is now a soft "body" figure, not a stick wireframe.
+  - Limbs are tapered translucent capsules with a bright glowing edge.
+  - The trunk is a rounded shape with a spine line, and the head a light disc.
+  - Joint dots appear only at hip, knee and ankle.
+  - The far leg is a chalk ghost.
+- Optional layers: a 0.4 s foot path, a glow under the foot on the ground (from the engine's events), and two-tone angle chips placed clear of the body.
+- The report has controls: Body / Lines / Video only, Angles, and Foot path, plus a legend.
+  - The precise stick figure ("Lines") stays available, and the labelling page always uses it.
+- **Display-only smoothing.** `smoothAt` is a centred, visibility-weighted binomial over about ±25 ms, with no lag. It removes jitter from the drawing. The live preview uses a light exponential blend. Measurements never use either.

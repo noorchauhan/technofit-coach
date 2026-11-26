@@ -23,6 +23,8 @@ export const insightInput = z.object({
     pace_min_per_km: z.number().optional(),
     goal: z.string().optional(),
     experience: z.string().optional(),
+    /** Coach's notes on the athlete, with names, emails and phone numbers removed (prompt 1.1.0). */
+    coach_notes: z.string().max(600).optional(),
   }),
   capture: z.object({ view, surface, fps: z.number(), strides: z.number() }),
   quality: z.object({ overall: z.enum(['good', 'fair', 'poor']), warnings: z.array(z.string()) }),
@@ -39,7 +41,7 @@ export type InsightInput = z.infer<typeof insightInput>;
 export const INSIGHT_JSON_SCHEMA = {
   type: 'object',
   additionalProperties: false,
-  required: ['headline', 'strengths', 'focus_areas', 'progress_note', 'retest_in_weeks', 'caveats'],
+  required: ['headline', 'strengths', 'focus_areas', 'progress_note', 'retest_in_weeks', 'caveats', 'simple_explanation', 'goal_link'],
   properties: {
     headline: { type: 'string', minLength: 10, maxLength: 200 },
     strengths: { type: 'array', maxItems: 4, items: { type: 'string', maxLength: 200 } },
@@ -64,8 +66,27 @@ export const INSIGHT_JSON_SCHEMA = {
     progress_note: { type: 'string', maxLength: 300 },
     retest_in_weeks: { type: 'integer', minimum: 3, maximum: 8 },
     caveats: { type: 'array', maxItems: 4, items: { type: 'string', maxLength: 200 } },
+    simple_explanation: { type: 'string', minLength: 40, maxLength: 900 },
+    goal_link: { type: 'string', maxLength: 300 },
   },
 } as const;
+
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * Coach-written text goes to the AI only after removing what identifies a person: the athlete's name parts,
+ * email addresses, phone numbers and web links. Trimmed to 500 characters.
+ */
+export function redactNotes(notes: string, name?: string | null): string {
+  let s = notes
+    .replace(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, '[email]')
+    .replace(/https?:\/\/\S+/g, '[link]')
+    .replace(/\+?\d[\d\s().-]{7,}\d/g, '[phone]');
+  for (const part of (name ?? '').split(/\s+/).filter((w) => w.length >= 2)) {
+    s = s.replace(new RegExp(`\\b${escapeRe(part)}\\b`, 'gi'), 'the athlete');
+  }
+  return s.replace(/\s+/g, ' ').trim().slice(0, 500);
+}
 
 /** Numbers allowed in prose: everything in the input, plus small counts and the retest window. */
 export function allowedNumbers(input: InsightInput): Set<string> {
@@ -93,7 +114,10 @@ export function allowedNumbers(input: InsightInput): Set<string> {
   add(input.athlete.height_cm);
   if (input.athlete.weight_kg) add(input.athlete.weight_kg);
   if (input.athlete.pace_min_per_km) add(input.athlete.pace_min_per_km);
+  // numbers the coach wrote in the goal or notes ("sub-20 5k", "8 weeks out") may be quoted back
+  for (const t of [input.athlete.goal, input.athlete.coach_notes]) for (const m of (t ?? '').matchAll(/\d+(?:\.\d+)?/g)) add(Number(m[0]));
   for (let i = 0; i <= 10; i++) out.add(String(i)); // counts, retest weeks, "3 drills"
+  for (const fps of [30, 60, 120, 240]) out.add(String(fps)); // filming advice: "re-film at 60 fps or more" (the app's own guide)
   return out;
 }
 
@@ -111,7 +135,9 @@ export function checkInsight(out: InsightOutput, input: InsightInput): string[] 
     }
   }
   const allowed = allowedNumbers(input);
-  const prose = [out.headline, ...out.strengths, out.progress_note, ...out.caveats, ...out.focus_areas.flatMap((f) => [f.finding, f.why_it_matters, f.cue])];
+  const prose = [out.headline, ...out.strengths, out.progress_note, ...out.caveats, out.simple_explanation, out.goal_link, ...out.focus_areas.flatMap((f) => [f.finding, f.why_it_matters, f.cue])];
+  if (!input.athlete.goal && out.goal_link.trim()) problems.push('goal_link must be empty when no goal is given');
+  if (/\d/.test(out.simple_explanation)) problems.push('simple_explanation must use everyday words, with no numbers');
   for (const text of prose) {
     for (const match of text.matchAll(/-?\d+(?:\.\d+)?/g)) {
       const n = Number(match[0]);
@@ -124,7 +150,7 @@ export function checkInsight(out: InsightOutput, input: InsightInput): string[] 
 
 /** Build the LLM input from a saved analysis. Never includes name, email or date of birth. */
 export function buildInsightInput(args: {
-  athlete: { heightCm: number; weightKg?: number | null; typicalPaceSPerKm?: number | null; goals?: string | null };
+  athlete: { heightCm: number; weightKg?: number | null; typicalPaceSPerKm?: number | null; goals?: string | null; notes?: string | null; name?: string | null };
   capture: { view: 'side' | 'back'; surface: 'treadmill' | 'overground'; fps: number; strides: number };
   quality: { overall: 'good' | 'fair' | 'poor'; checks: { status: string; message: string }[] };
   metrics: { key: string; value: number; unit: string; band?: [number, number]; state: 'within' | 'close' | 'outside' | 'info'; direction?: string; confidence: 'high' | 'medium' | 'low'; label?: string }[];
@@ -151,12 +177,14 @@ export function buildInsightInput(args: {
         })
         .filter((x): x is { key: string; from: number; to: number } => !!x)
     : [];
+  const notes = args.athlete.notes ? redactNotes(args.athlete.notes, args.athlete.name) : '';
   return {
     athlete: {
       height_cm: args.athlete.heightCm,
       ...(args.athlete.weightKg ? { weight_kg: args.athlete.weightKg } : {}),
       ...(args.athlete.typicalPaceSPerKm ? { pace_min_per_km: Number((args.athlete.typicalPaceSPerKm / 60).toFixed(2)) } : {}),
-      ...(args.athlete.goals ? { goal: args.athlete.goals.slice(0, 200) } : {}),
+      ...(args.athlete.goals ? { goal: redactNotes(args.athlete.goals, args.athlete.name).slice(0, 200) } : {}),
+      ...(notes ? { coach_notes: notes } : {}),
     },
     capture: args.capture,
     quality: { overall: args.quality.overall, warnings: args.quality.checks.filter((c) => c.status !== 'pass').map((c) => c.message) },
@@ -237,6 +265,12 @@ export function ruleBasedInsight(input: InsightInput, bands: BandRow[]): Insight
       .join('; ')
       .slice(0, 300);
   }
+  const goalLink = input.athlete.goal
+    ? (pri.length
+        ? `Working on ${metricName(top.metric).toLowerCase()} is one small step towards your goal: ${input.athlete.goal.replace(/\.$/, '')}.`
+        : `Your form is in good shape for your goal: ${input.athlete.goal.replace(/\.$/, '')}. Keep training consistently.`
+      ).slice(0, 300)
+    : '';
   return {
     headline: headline.length >= 10 ? headline.slice(0, 200) : 'Main focus for the next block.',
     strengths,
@@ -244,5 +278,26 @@ export function ruleBasedInsight(input: InsightInput, bands: BandRow[]): Insight
     progress_note: progress,
     retest_in_weeks: 4,
     caveats: caveats.slice(0, 4),
+    simple_explanation: plainSummary(input, focus, pri.length > 0),
+    goal_link: goalLink,
   };
+}
+
+/** Everyday-words summary for the rule-based notes: what we saw, the one thing to try, how sure we are. */
+function plainSummary(input: InsightInput, focus: { metric: string; cue: string; certainty: string }[], hasPriority: boolean): string {
+  const parts: string[] = [];
+  const within = input.metrics.filter((m) => m.state === 'within').length;
+  if (!hasPriority) {
+    parts.push('We looked at how you run in this video, and everything we measure sits in a healthy range.');
+    parts.push('There is nothing you need to change right now. Keep running relaxed and film again after your next block of training.');
+  } else {
+    const top = focus[0];
+    const what = (METRIC_INFO[top.metric]?.definition ?? '').replace(/\.$/, '');
+    parts.push(`We looked at how you run in this video.${within ? ' A lot of it already looks good.' : ''}`);
+    parts.push(`The one thing to work on first is ${metricName(top.metric).toLowerCase()}${what ? ` (${what.charAt(0).toLowerCase()}${what.slice(1)})` : ''}.`);
+    parts.push(`While you run, think: "${top.cue.replace(/^["“]|["”]$/g, '').replace(/\.$/, '')}". Small changes, a few minutes at a time, work best.`);
+    if (focus.length > 1) parts.push(`Later, we can look at ${focus.slice(1).map((f) => metricName(f.metric).toLowerCase()).join(' and ')}.`);
+  }
+  if (input.quality.overall !== 'good' || focus.some((f) => f.certainty !== 'high')) parts.push('The video was not perfect for measuring, so treat this as a guide.');
+  return parts.join(' ').slice(0, 900);
 }

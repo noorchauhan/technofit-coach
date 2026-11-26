@@ -4,6 +4,8 @@ import {
   analysisResult,
   keypointsFile,
   insightOutput,
+  storedInsightOutput,
+  redactNotes,
   buildInsightInput,
   checkInsight,
   ruleBasedInsight,
@@ -74,10 +76,47 @@ describe('insights', () => {
       progress_note: '',
       retest_in_weeks: 4,
       caveats: [],
+      simple_explanation: 'You run with a quick rhythm of 999 steps and it looks relaxed overall.',
+      goal_link: '',
     };
     const problems = checkInsight(bad, input);
+    expect(problems.some((p) => p.includes('simple_explanation'))).toBe(true);
     expect(problems.some((p) => p.includes('999'))).toBe(true);
     expect(problems.some((p) => p.includes('not_a_metric'))).toBe(true);
     expect(problems.some((p) => p.includes('d99'))).toBe(true);
+  });
+
+  it('the rule-based notes carry a plain summary with no numbers, and a goal line when a goal is set', () => {
+    const out = ruleBasedInsight(input, DEFAULT_BANDS);
+    expect(out.simple_explanation.length).toBeGreaterThan(40);
+    expect(out.simple_explanation).not.toMatch(/\d/);
+    expect(out.goal_link).toContain('first half marathon');
+    const noGoal = ruleBasedInsight({ ...input, athlete: { height_cm: 175 } }, DEFAULT_BANDS);
+    expect(noGoal.goal_link).toBe('');
+  });
+
+  it('notes and goals reach the AI only with names, emails, phones and links removed', () => {
+    const red = redactNotes('Riya had a sore calf in March. Call Riya on +44 7700 900123 or riya.m@club.org, see https://x.example/p', 'Riya Menon');
+    expect(red).not.toMatch(/Riya|7700|club\.org|x\.example/);
+    expect(red).toContain('sore calf');
+    expect(red).toContain('the athlete');
+  });
+
+  it('filming advice frame rates are allowed in prose', () => {
+    const out = { ...ruleBasedInsight(input, DEFAULT_BANDS), caveats: ['Re-film at 60 fps or more, ideally 120 fps.'] };
+    expect(checkInsight(out, input)).toEqual([]);
+  });
+
+  it('a goal_link is refused when no goal was given', () => {
+    const out = { ...ruleBasedInsight(input, DEFAULT_BANDS), goal_link: 'For your marathon.' };
+    expect(checkInsight(out, { ...input, athlete: { height_cm: 175 } })).toContain('goal_link must be empty when no goal is given');
+  });
+
+  it('notes stored by prompt 1.0.0 still read, with empty plain-language fields', () => {
+    const old = { headline: 'Main focus: cadence. Quick steps.', strengths: [], focus_areas: [{ metric: 'cadence', finding: 'a', why_it_matters: 'b', cue: 'c', drill_ids: [], certainty: 'high' }], progress_note: '', retest_in_weeks: 4, caveats: [] };
+    const p = storedInsightOutput.safeParse(old);
+    expect(p.success).toBe(true);
+    expect(p.success && p.data.simple_explanation).toBe('');
+    expect(insightOutput.safeParse(old).success).toBe(false);
   });
 });

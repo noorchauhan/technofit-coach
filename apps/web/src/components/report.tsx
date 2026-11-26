@@ -60,7 +60,7 @@ export function FocusCard({
   onRetry?: () => void;
   drillsCount: number;
   athleteFirst?: string;
-  /** rule-based notes only: one manual attempt at AI notes (AI notes are never rewritten) */
+  /** rule-based or older-prompt notes only: one manual rewrite (current AI notes are never rewritten) */
   onTryAi?: () => void;
 }) {
   const o = insight?.output;
@@ -85,6 +85,20 @@ export function FocusCard({
       {o && (
         <>
           <h2 className="heading">{o.headline}</h2>
+          {o.simple_explanation && (
+            <div className="plain-box" role="group" aria-labelledby="plain-h">
+              <span className="label" id="plain-h">
+                In plain words
+              </span>
+              <p>{o.simple_explanation}</p>
+              {o.goal_link && (
+                <p className="plain-goal">
+                  <strong>Your goal.</strong> {o.goal_link}
+                </p>
+              )}
+            </div>
+          )}
+          <span className="label">For the coach</span>
           <ol className="focus-list">
             {o.focus_areas.map((f) => (
               <li key={f.metric}>
@@ -120,14 +134,19 @@ export function FocusCard({
             {insight?.source === 'llm' ? 'Written by AI from the measurements below.' : 'Written from the reference ranges for the measurements below.'} Not
             medical advice{athleteFirst ? '' : ''}.
           </p>
-          {insight?.source === 'rules' && onTryAi && (
+          {onTryAi && (insight?.source === 'rules' || !o.simple_explanation) && (
             <div className="row no-print">
               <button type="button" className="btn btn-quiet" onClick={onTryAi} disabled={loading}>
-                {loading ? 'Writing…' : 'Try AI-written notes'}
+                {loading ? 'Writing…' : insight?.source === 'rules' ? 'Try AI-written notes' : 'Add a plain-language summary'}
               </button>
-              <span className="small">Notes are written once and kept. This asks the AI once.</span>
+              <span className="small">
+                {insight?.source === 'rules'
+                  ? 'Notes are written once and kept. This asks the AI once.'
+                  : 'These notes were written before plain-language summaries. This rewrites them once.'}
+              </span>
             </div>
           )}
+          {error && o && <span className="error-text">{error}</span>}
           {drillsCount > 0 && (
             <a className="btn btn-primary no-print" href="#drills" style={{ alignSelf: 'flex-start' }}>
               See the {drillsCount} drill{drillsCount > 1 ? 's' : ''}

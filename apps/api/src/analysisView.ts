@@ -3,7 +3,7 @@ import { z } from 'zod';
 import {
   analysisDetail,
   analysisSummary,
-  insightOutput,
+  storedInsightOutput,
   keyframe,
   metricResult,
   qualityReport,
@@ -101,7 +101,7 @@ export async function toAthlete(deps: Deps, r: AthleteRow): Promise<Athlete> {
     )[0];
     let weeks = 4;
     if (ins) {
-      const p = insightOutput.safeParse(JSON.parse(ins.o));
+      const p = storedInsightOutput.safeParse(JSON.parse(ins.o));
       if (p.success) weeks = p.data.retest_in_weeks;
     }
     nextRetestAt = last.createdAt + weeks * 7 * 24 * 3600 * 1000;

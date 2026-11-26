@@ -259,15 +259,25 @@ export const insightOutput = z.object({
   progress_note: z.string().max(300),
   retest_in_weeks: z.number().int().min(3).max(8),
   caveats: z.array(z.string().max(200)).max(4),
+  /** Prompt 1.1.0: the whole picture in everyday words, for the athlete. */
+  simple_explanation: z.string().min(40).max(900),
+  /** Prompt 1.1.0: how the focus serves the athlete's goal; empty when no goal is set. */
+  goal_link: z.string().max(300),
 });
 export type InsightOutput = z.infer<typeof insightOutput>;
+
+/** Stored notes: rows written by prompt 1.0.0 have no plain-language fields; read them as empty. */
+export const storedInsightOutput = z.preprocess(
+  (v) => (v && typeof v === 'object' ? { simple_explanation: '', goal_link: '', ...(v as object) } : v),
+  insightOutput.extend({ simple_explanation: z.string().max(900) }),
+);
 
 /** POST /api/analyses/:id/insights. `regenerate` only replaces rule-based notes; AI notes are never rewritten. */
 export const insightRequestBody = z.object({ regenerate: z.boolean().optional() });
 
 export const insightRecord = z.object({
   source: z.enum(['llm', 'rules']),
-  output: insightOutput,
+  output: storedInsightOutput,
   provider: z.string().nullable(),
   model: z.string().nullable(),
   promptVersion: z.string(),

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-export const PROMPT_VERSION = '1.0.0';
+export const PROMPT_VERSION = '1.1.0';
 
 export const metricInput = z.object({
   key: z.string(), value: z.number(), unit: z.string(),
@@ -11,7 +11,7 @@ export const metricInput = z.object({
 });
 
 export const insightInput = z.object({
-  athlete: z.object({ height_cm: z.number(), weight_kg: z.number().optional(), pace_min_per_km: z.number().optional(), goal: z.string().optional(), experience: z.string().optional() }),
+  athlete: z.object({ height_cm: z.number(), weight_kg: z.number().optional(), pace_min_per_km: z.number().optional(), goal: z.string().optional(), experience: z.string().optional(), coach_notes: z.string().max(600).optional() }),
   capture: z.object({ view: z.enum(['side', 'back']), surface: z.enum(['treadmill', 'overground']), fps: z.number(), strides: z.number() }),
   quality: z.object({ overall: z.enum(['good', 'fair', 'poor']), warnings: z.array(z.string()) }),
   metrics: z.array(metricInput),
@@ -34,6 +34,8 @@ export const insightOutput = z.object({
   progress_note: z.string().max(300),
   retest_in_weeks: z.number().int().min(3).max(8),
   caveats: z.array(z.string().max(200)).max(4),
+  simple_explanation: z.string().min(40).max(900),
+  goal_link: z.string().max(300),
 });
 
 export type InsightInput = z.infer<typeof insightInput>;

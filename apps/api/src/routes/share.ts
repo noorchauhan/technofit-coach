@@ -34,6 +34,8 @@ shareRoute.get('/:token', async (c) => {
   const detail = await toDetail(deps, a, athlete, `/api/share/${token}`);
   const { athlete: _athlete, athleteId: _athleteId, ...rest } = detail;
   const firstName = athlete.name.trim().split(/\s+/)[0] ?? '';
+  // goals stay private on shared reports: drop the goal line from the notes
+  if (rest.insight) rest.insight = { ...rest.insight, output: { ...rest.insight.output, goal_link: '' } };
   c.header('cache-control', 'no-store');
   c.header('x-robots-tag', 'noindex');
   return c.json(sharedReport.parse({ ...rest, athleteFirstName: firstName, expiresAt: link.expiresAt }));

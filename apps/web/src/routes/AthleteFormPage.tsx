@@ -118,7 +118,7 @@ export function AthleteFormPage() {
               value={f.notes}
               onChange={set('notes')}
               maxLength={2000}
-              hint="Kept private to you. Never sent to the AI or shown on shared reports."
+              hint="Injuries, preferences, what you are working on. Used to tailor the coaching notes, with names, emails and phone numbers removed first. Never shown on shared reports."
             />
           </div>
           {!editing && (

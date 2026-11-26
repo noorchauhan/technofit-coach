@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { decodeKeypoints, type Frame } from '@stridewise/biomech';
 import type { KeypointsFileT } from '@stridewise/shared';
-import { clearStage, drawSkeleton, nearSideOf } from '../lib/draw';
+import { clearStage, drawSkeleton, footPoint, nearSideOf, smoothAt } from '../lib/draw';
 
 type KF = { label: 'foot_strike' | 'midstance' | 'toe_off'; frame: number; tMs: number; foot: 'L' | 'R'; url?: string };
 type Ev = { foot: 'L' | 'R'; type: 'strike' | 'toeoff'; tMs: number; frame: number };
@@ -34,6 +34,10 @@ export function SkeletonStage({
   const images = useRef(new Map<string, HTMLImageElement>());
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const [, force] = useState(0);
+  // overlay controls: what is drawn on the video
+  const [look, setLook] = useState<'body' | 'lines' | 'off'>('body');
+  const [showAngles, setShowAngles] = useState(true);
+  const [showPath, setShowPath] = useState(true);
 
   // preload keyframe images
   useEffect(() => {
@@ -89,15 +93,34 @@ export function SkeletonStage({
     const v = videoRef.current;
     if (img && img.complete && img.naturalWidth) ctx.drawImage(img, 0, 0, W, H);
     else if (v && v.readyState >= 2) ctx.drawImage(v, 0, 0, W, H);
-    const pts = frames[frame]?.pts;
+    const pts = look === 'off' ? undefined : smoothAt(frames, frame);
+    // foot path: where the near foot has been over the last ~0.4 s
+    const trail: { x: number; y: number }[] = [];
+    const pathSide = kfAtFrame?.foot ?? nearSide;
+    if (showPath && look !== 'off' && pathSide && frames[frame]) {
+      for (let i = frame; i >= 0 && frames[frame].tMs - frames[i].tMs <= 400; i--) {
+        const p = footPoint(smoothAt(frames, i), pathSide);
+        if (p) trail.unshift(p);
+      }
+    }
+    // the foot on the ground: between its last strike and the matching toe-off
+    let contactFoot: 'L' | 'R' | undefined;
+    for (const f of ['L', 'R'] as const) {
+      const strike = [...events].reverse().find((e) => e.foot === f && e.type === 'strike' && e.frame <= frame);
+      const off = strike && events.find((e) => e.foot === f && e.type === 'toeoff' && e.frame >= strike.frame);
+      if (strike && off && frame <= off.frame) contactFoot = f;
+    }
     const label = kfAtFrame
       ? `frame ${frame} · ${FOOT[kfAtFrame.foot]} ${KF_LABEL[kfAtFrame.label].toLowerCase()}`
       : `frame ${frame} · ${(tMs / 1000).toFixed(2)} s`;
     drawSkeleton(ctx, pts, {
+      look: look === 'lines' ? 'lines' : 'body',
       nearSide,
-      annotateShank: kfAtFrame?.label === 'foot_strike' && view === 'side' ? kfAtFrame.foot : undefined,
-      annotateKnee: view === 'side' ? (kfAtFrame?.foot ?? nearSide) : undefined,
+      annotateShank: showAngles && kfAtFrame?.label === 'foot_strike' && view === 'side' ? kfAtFrame.foot : undefined,
+      annotateKnee: showAngles && view === 'side' ? (kfAtFrame?.foot ?? nearSide) : undefined,
       highlightLeg: kfAtFrame?.foot,
+      contactFoot,
+      trail,
       label,
     });
   });
@@ -140,6 +163,51 @@ export function SkeletonStage({
           ))}
           <div className="s-head" style={{ left: `${(frame / n) * 100}%` }} />
         </div>
+      )}
+      <div className="overlay-bar" role="toolbar" aria-label="What is drawn on the video">
+        <div className="seg" role="group" aria-label="Figure">
+          {(
+            [
+              ['body', 'Body'],
+              ['lines', 'Lines'],
+              ['off', 'Video only'],
+            ] as const
+          ).map(([k, t]) => (
+            <button key={k} type="button" aria-pressed={look === k} onClick={() => setLook(k)}>
+              {t}
+            </button>
+          ))}
+        </div>
+        {view === 'side' && (
+          <button type="button" className="toggle" aria-pressed={showAngles} disabled={look === 'off'} onClick={() => setShowAngles((v) => !v)}>
+            Angles
+          </button>
+        )}
+        <button type="button" className="toggle" aria-pressed={showPath} disabled={look === 'off'} onClick={() => setShowPath((v) => !v)}>
+          Foot path
+        </button>
+      </div>
+      {look !== 'off' && (
+        <ul className="overlay-legend" aria-label="Legend">
+          <li>
+            <span className="sw sw-near" aria-hidden="true" />
+            {view === 'side' ? 'Leg nearest the camera' : 'Left side'}
+          </li>
+          <li>
+            <span className="sw sw-far" aria-hidden="true" />
+            {view === 'side' ? 'Far leg' : 'Right side'}
+          </li>
+          {showPath && (
+            <li>
+              <span className="sw sw-path" aria-hidden="true" />
+              Foot path
+            </li>
+          )}
+          <li>
+            <span className="sw sw-ground" aria-hidden="true" />
+            Foot on the ground
+          </li>
+        </ul>
       )}
       <div className="row" role="group" aria-label="Key moments">
         {keyframes.map((k) => (

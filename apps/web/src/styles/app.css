@@ -1172,3 +1172,117 @@ details summary {
   stroke: var(--line);
   stroke-width: 1;
 }
+
+/* Coaching notes: the athlete-facing summary sits first, set apart by a volt rule */
+.plain-box {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  background: var(--chalk);
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--volt);
+  border-radius: var(--radius-sm);
+}
+.plain-box p {
+  margin: 0;
+  font: var(--text-body);
+  max-width: 62ch;
+}
+.plain-box .plain-goal {
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--line);
+}
+
+/* Overlay controls under the video stage */
+.overlay-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.overlay-bar .seg {
+  display: inline-flex;
+  padding: 3px;
+  gap: 2px;
+  border: 1px solid var(--ink-muted);
+  border-radius: var(--radius-pill);
+}
+.overlay-bar .seg button,
+.overlay-bar .toggle {
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: var(--radius-pill);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--chalk);
+  font: var(--text-label);
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  transition: background-color 160ms ease-out, color 160ms ease-out, transform 120ms ease-out;
+}
+.overlay-bar .seg button[aria-pressed='true'] {
+  background: var(--volt);
+  color: var(--ink);
+}
+.overlay-bar .toggle {
+  border-color: var(--ink-muted);
+}
+.overlay-bar .toggle[aria-pressed='true'] {
+  border-color: var(--volt);
+  color: var(--volt);
+}
+.overlay-bar .toggle[aria-pressed='true']::before {
+  content: '✓ ';
+}
+.overlay-bar button:active:not(:disabled) {
+  transform: scale(0.97);
+}
+.overlay-bar button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.overlay-bar button:focus-visible {
+  outline: 2px solid var(--volt);
+  outline-offset: 2px;
+}
+.overlay-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font: var(--text-data);
+  color: var(--chalk);
+}
+.overlay-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.overlay-legend .sw {
+  display: inline-block;
+  width: 22px;
+  height: 10px;
+  border-radius: var(--radius-pill);
+}
+.overlay-legend .sw-near {
+  background: color-mix(in srgb, var(--volt) 40%, transparent);
+  border: 2px solid var(--volt);
+}
+.overlay-legend .sw-far {
+  background: color-mix(in srgb, var(--chalk) 18%, transparent);
+  border: 1px solid color-mix(in srgb, var(--chalk) 50%, transparent);
+}
+.overlay-legend .sw-path {
+  height: 4px;
+  background: linear-gradient(90deg, transparent, var(--volt));
+}
+.overlay-legend .sw-ground {
+  height: 8px;
+  background: radial-gradient(ellipse at center, var(--volt), transparent 70%);
+}
+@media (prefers-reduced-motion: reduce) {
+  .overlay-bar button { transition: none; }
+}
