@@ -164,7 +164,9 @@ export function ReportPage() {
               <button type="button" className="btn" onClick={() => setShareOpen(true)}>
                 Share report
               </button>
-              <PdfButton d={d} firstName={firstName(d.athlete.name)} insight={insight} keypointsUrl={d.hasKeypoints ? `/api/analyses/${encodeURIComponent(d.id)}/keypoints` : null} />
+              <PdfButton d={d} firstName={firstName(d.athlete.name)} insight={insight} keypointsUrl={d.hasKeypoints ? `/api/analyses/${encodeURIComponent(d.id)}/keypoints` : null}
+                apiBase={`/api/analyses/${encodeURIComponent(d.id)}`}
+              />
             </div>
           }
         />

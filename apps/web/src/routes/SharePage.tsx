@@ -27,7 +27,9 @@ export function SharePage() {
               d={d}
               title={`${d.athleteFirstName}’s ${d.view}-view analysis`}
               actions={
-                <PdfButton d={d} firstName={d.athleteFirstName} insight={d.insight} keypointsUrl={d.hasKeypoints ? `/api/share/${encodeURIComponent(token)}/keypoints` : null} />
+                <PdfButton d={d} firstName={d.athleteFirstName} insight={d.insight} keypointsUrl={d.hasKeypoints ? `/api/share/${encodeURIComponent(token)}/keypoints` : null}
+                  apiBase={`/api/share/${encodeURIComponent(token)}`}
+                />
               }
             />
             <ReportBody

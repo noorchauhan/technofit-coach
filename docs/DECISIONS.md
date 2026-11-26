@@ -178,3 +178,15 @@ The project owner asked for a system built from Ochy's published techniques and 
 - **Fonts:** @pdf-lib/fontkit cannot read WOFF in the browser, so `pdf/woff.ts` converts WOFF to SFNT with the built-in `DecompressionStream`. The embedded fonts are Latin subsets, and `clean()` maps or drops characters outside that set so AI text can never break an export.
 - **Bundle size:** the PDF code (about 515 kB gzip, mostly fontkit) is a separate chunk that loads only when a PDF is requested.
 - **Chart keys in the app:** band scales, trend charts, score bars and joint curves now each have a small key.
+
+## Deleting deactivated accounts; server-chosen PDF design; report playback (2026-11-26)
+
+- **Deleting accounts:** `DELETE /api/admin/users/:id`, admin only.
+  - It works only on accounts that are already deactivated (409 otherwise), and never on your own (400).
+  - It removes everything the coach owned: analyses and their files (keypoints, keyframes, video), insights and share links (these cascade), athletes, and sessions. Then it removes the account itself and writes `user_delete` to the audit log.
+  - The admin page shows "Delete account" on deactivated rows, behind a confirmation that spells out what will be lost.
+- **PDF design:** coaches no longer choose. `GET /api/analyses/:id/pdf-design` (coach-scoped, so other coaches get 404) and `GET /api/share/:token/pdf-design` return one of `PDF_TEMPLATES`, picked at random with `crypto.randomInt` for each download. The browser draws whichever design the server returns.
+- **Report playback:**
+  - Play/Pause plays the saved video with the overlay following it frame by frame (`requestVideoFrameCallback` where available). It loops over the analysed part of the clip.
+  - Speeds are 1×, ½× and ¼×. Without a saved video it steps through the keypoints in real time.
+  - Scrubbing or picking a key moment pauses playback, and playback starts from the frame on screen.

@@ -3,6 +3,7 @@ import { and, asc, eq } from 'drizzle-orm';
 import {
   createCoachBody,
   patchUserBody,
+  deleteUserResponse,
   putBandsBody,
   createDrillBody,
   patchDrillBody,
@@ -12,7 +13,8 @@ import {
   testApiKeyBody,
 } from '@stridewise/shared';
 import type { AppEnv } from '../context';
-import { users, referenceBands, drills } from '../db/schema';
+import { users, referenceBands, drills, athletes, analyses } from '../db/schema';
+import { removeAnalysis } from '../analysisView';
 import { body, HttpError, newId, notFound } from '../util';
 import { hashPassword, oneTimePassword } from '../auth/password';
 import { deleteUserSessions, toUser } from '../auth/sessions';
@@ -80,6 +82,28 @@ admin.patch('/users/:id', async (c) => {
   }
   const updated = (await deps.db.select().from(users).where(eq(users.id, id)).limit(1))[0];
   return c.json({ user: toUser(updated), ...(oneTime ? { oneTimePassword: oneTime } : {}) });
+});
+
+/**
+ * Permanently delete an account. Only deactivated accounts can be deleted (deactivate first, so this is
+ * always a deliberate second step), and never your own. Everything the coach owned goes with it:
+ * athletes, analyses, stored keypoints, keyframes, videos, insights and share links.
+ */
+admin.delete('/users/:id', async (c) => {
+  const deps = c.get('deps');
+  const id = c.req.param('id');
+  const u = (await deps.db.select().from(users).where(eq(users.id, id)).limit(1))[0];
+  if (!u) throw notFound('User not found');
+  if (u.id === c.get('user').id) throw new HttpError(400, 'You cannot delete your own account');
+  if (u.isActive) throw new HttpError(409, 'Deactivate the account before deleting it');
+  const owned = await deps.db.select().from(analyses).where(eq(analyses.coachId, id));
+  for (const a of owned) await removeAnalysis(deps, a); // insights and share links cascade; files removed from storage
+  const people = await deps.db.select({ id: athletes.id }).from(athletes).where(eq(athletes.coachId, id));
+  await deps.db.delete(athletes).where(eq(athletes.coachId, id));
+  await deleteUserSessions(deps, id);
+  await deps.db.delete(users).where(eq(users.id, id));
+  await audit(c, 'user_delete', { type: 'user', id });
+  return c.json(deleteUserResponse.parse({ athletes: people.length, analyses: owned.length }));
 });
 
 // ---------- reference bands ----------

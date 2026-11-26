@@ -1376,18 +1376,75 @@ details summary {
   background: linear-gradient(90deg, var(--ink) 65%, var(--line) 65%);
 }
 
-/* Download PDF with a design choice */
+/* Download PDF */
 .pdf-action {
   display: flex;
   flex-direction: column;
   gap: 4px;
 }
-.pdf-design select {
+
+.link-btn.link-danger {
+  color: var(--outside);
+}
+
+/* Play / pause and speed, above the scrubber */
+.play-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+}
+.play-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
   min-height: 44px;
-  padding: 0 var(--space-4);
+  padding: 0 20px 0 14px;
   border-radius: var(--radius-pill);
-  border: 1px solid var(--line);
-  background: var(--paper);
+  border: 1px solid var(--volt);
+  background: var(--volt);
   color: var(--ink);
   font: var(--text-label);
+  cursor: pointer;
+  transition: transform 120ms ease-out;
+}
+.play-btn[aria-pressed='true'] {
+  background: transparent;
+  color: var(--volt);
+}
+.play-btn:active {
+  transform: scale(0.97);
+}
+.play-btn:focus-visible {
+  outline: 2px solid var(--volt);
+  outline-offset: 2px;
+}
+.play-bar .speed-seg {
+  display: inline-flex;
+  padding: 3px;
+  gap: 2px;
+  border: 1px solid var(--ink-muted);
+  border-radius: var(--radius-pill);
+}
+.play-bar .speed-seg button {
+  min-height: 38px;
+  min-width: 44px;
+  padding: 0 12px;
+  border-radius: var(--radius-pill);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--chalk);
+  font: var(--text-data);
+  cursor: pointer;
+}
+.play-bar .speed-seg button[aria-pressed='true'] {
+  background: var(--chalk);
+  color: var(--ink);
+}
+.play-bar .play-time {
+  margin-left: auto;
+  color: var(--chalk);
+}
+@media (prefers-reduced-motion: reduce) {
+  .play-btn { transition: none; }
 }

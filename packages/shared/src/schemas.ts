@@ -41,6 +41,12 @@ export const createCoachBody = z.object({ name: z.string().trim().min(1, 'Enter 
 export const createCoachResponse = z.object({ user, oneTimePassword: z.string() });
 export const patchUserBody = z.object({ action: z.enum(['deactivate', 'reactivate', 'reset_password']) });
 export const patchUserResponse = z.object({ user, oneTimePassword: z.string().optional() });
+/** DELETE /api/admin/users/:id (deactivated accounts only): what was removed with the account. */
+export const deleteUserResponse = z.object({ athletes: z.number().int(), analyses: z.number().int() });
+
+/** PDF report designs. The server picks one for each download; the browser only draws it. */
+export const PDF_TEMPLATES = ['trackside', 'night', 'editorial', 'card', 'lanes'] as const;
+export const pdfDesign = z.object({ template: z.enum(PDF_TEMPLATES) });
 
 export const band = z.object({
   metric_key: z.string().min(1).max(64),

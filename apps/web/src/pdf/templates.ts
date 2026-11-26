@@ -32,7 +32,8 @@ import {
 } from './blocks';
 import { scoreState, scoreWord, type ReportModel } from './model';
 
-export type TemplateId = 'trackside' | 'night' | 'editorial' | 'card' | 'lanes';
+import type { PDF_TEMPLATES } from '@stridewise/shared';
+export type TemplateId = (typeof PDF_TEMPLATES)[number];
 export const TEMPLATES: { id: TemplateId; name: string }[] = [
   { id: 'trackside', name: 'Trackside' },
   { id: 'night', name: 'Night session' },
@@ -485,8 +486,4 @@ export async function renderTemplate(id: TemplateId, m: ReportModel): Promise<Ui
   k.doc.setCreator('Stridewise');
   await BUILD[id](k, m);
   return k.save();
-}
-
-export function randomTemplate(): TemplateId {
-  return TEMPLATES[Math.floor(Math.random() * TEMPLATES.length)].id;
 }

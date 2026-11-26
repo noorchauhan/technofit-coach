@@ -120,3 +120,10 @@
 - Checked by generating all five designs from a real stored analysis (its metrics, keypoints, keyframe photos and Claude notes) and reviewing the rendered pages.
 - Chart keys were added to metric band scales, trend charts and form-score bars.
 - 183 unit tests and 4 e2e tests pass. Typecheck, lint and the production build are clean.
+
+## Account deletion, automatic PDF design, play/pause (2026-11-26)
+
+- Admins can delete deactivated accounts and all their data.
+- The PDF design is now chosen by the server for each download; there is no picker in the UI.
+- The report stage has Play/Pause with slow motion (1×, ½×, ¼×); checked in the browser on a stored analysis with its saved video.
+- 186 unit tests (3 new) and 4 e2e tests pass. Typecheck and lint are clean.

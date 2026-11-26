@@ -2,7 +2,8 @@ import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { eq } from 'drizzle-orm';
 import { gzipSync, gunzipSync } from 'node:zlib';
-import { createAnalysisBody, createShareBody, insightRequestBody, keypointsFile, keyframeLabel } from '@stridewise/shared';
+import { createAnalysisBody, createShareBody, insightRequestBody, keypointsFile, keyframeLabel, PDF_TEMPLATES, pdfDesign } from '@stridewise/shared';
+import { randomInt } from 'node:crypto';
 import type { AppEnv, Deps } from '../context';
 import { analyses, shareLinks } from '../db/schema';
 import { body, HttpError, newId, newToken, notFound, parseJson, sha256 } from '../util';
@@ -176,6 +177,18 @@ analysesRoute.get('/:id/video', async (c) => {
     status: 206,
     headers: { ...base, 'content-length': String(end - start + 1), 'content-range': `bytes ${start}-${end}/${size}` },
   });
+});
+
+/** The server chooses the PDF report design: one of the templates at random for each download. */
+export function pickPdfDesign() {
+  return pdfDesign.parse({ template: PDF_TEMPLATES[randomInt(PDF_TEMPLATES.length)] });
+}
+
+analysesRoute.get('/:id/pdf-design', async (c) => {
+  const deps = c.get('deps');
+  await ownAnalysis(deps, c.get('user').id, c.req.param('id'));
+  c.header('cache-control', 'no-store');
+  return c.json(pickPdfDesign());
 });
 
 // Returns the stored coaching notes; writes them only if this analysis has none yet (see ensureInsight).

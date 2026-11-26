@@ -59,7 +59,24 @@ export function CoachesPage() {
   const [busy, setBusy] = useState<string | null>(null);
   const [otp, setOtp] = useState<{ who: string; password: string } | null>(null);
   const [actionErr, setActionErr] = useState<string | null>(null);
-  const [confirm, setConfirm] = useState<{ id: string; action: 'deactivate' | 'reset_password' } | null>(null);
+  const [confirm, setConfirm] = useState<{ id: string; action: 'deactivate' | 'reset_password' | 'delete' } | null>(null);
+  const [deleted, setDeleted] = useState<string | null>(null);
+
+  const remove = async (u: User) => {
+    setBusy(u.id);
+    setActionErr(null);
+    setConfirm(null);
+    setDeleted(null);
+    try {
+      const r = await api.deleteUser(u.id);
+      setDeleted(`${u.name}’s account was deleted, with ${r.athletes} athlete${r.athletes === 1 ? '' : 's'} and ${r.analyses} analys${r.analyses === 1 ? 'is' : 'es'}.`);
+      users.reload();
+    } catch (err) {
+      setActionErr(errorMessage(err));
+    } finally {
+      setBusy(null);
+    }
+  };
 
   const create = async (e: FormEvent) => {
     e.preventDefault();
@@ -111,6 +128,7 @@ export function CoachesPage() {
           {users.loading && <Loading />}
           {users.error && <ErrorState message={users.error} onRetry={users.reload} />}
           {actionErr && <Notice kind="error">{actionErr}</Notice>}
+          {deleted && <Notice kind="info">{deleted}</Notice>}
           {users.data && (
             <div className="table-wrap">
               <table className="table">
@@ -139,9 +157,20 @@ export function CoachesPage() {
                           <span className="small">You</span>
                         ) : confirm?.id === u.id ? (
                           <span className="row">
-                            <span className="small">{confirm.action === 'deactivate' ? 'Deactivate and log them out?' : 'Issue a new one-time password and log them out?'}</span>
-                            <button type="button" className="btn btn-danger" disabled={busy === u.id} onClick={() => act(u, confirm.action)}>
-                              Confirm
+                            <span className="small">
+                              {confirm.action === 'delete'
+                                ? 'Delete this account for good, with all its athletes, analyses, videos and share links? This cannot be undone.'
+                                : confirm.action === 'deactivate'
+                                  ? 'Deactivate and log them out?'
+                                  : 'Issue a new one-time password and log them out?'}
+                            </span>
+                            <button
+                              type="button"
+                              className="btn btn-danger"
+                              disabled={busy === u.id}
+                              onClick={() => (confirm.action === 'delete' ? remove(u) : act(u, confirm.action))}
+                            >
+                              {confirm.action === 'delete' ? 'Delete permanently' : 'Confirm'}
                             </button>
                             <button type="button" className="btn btn-quiet" onClick={() => setConfirm(null)}>
                               Cancel
@@ -159,9 +188,14 @@ export function CoachesPage() {
                                 </button>
                               </>
                             ) : (
-                              <button type="button" className="link-btn" disabled={busy === u.id} onClick={() => act(u, 'reactivate')}>
-                                Reactivate
-                              </button>
+                              <>
+                                <button type="button" className="link-btn" disabled={busy === u.id} onClick={() => act(u, 'reactivate')}>
+                                  Reactivate
+                                </button>
+                                <button type="button" className="link-btn link-danger" disabled={busy === u.id} onClick={() => setConfirm({ id: u.id, action: 'delete' })}>
+                                  Delete account
+                                </button>
+                              </>
                             )}
                           </span>
                         )}

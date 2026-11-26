@@ -65,6 +65,9 @@ export const api = {
   // admin
   users: () => request('/api/admin/users', z.array(S.user)),
   createCoach: (name: string, email: string) => request('/api/admin/users', S.createCoachResponse, { method: 'POST', body: { name, email } }),
+  deleteUser: (id: string) => request(`/api/admin/users/${encodeURIComponent(id)}`, S.deleteUserResponse, { method: 'DELETE' }),
+  /** The server picks the PDF design; `base` is /api/analyses/:id or /api/share/:token */
+  pdfDesign: (base: string) => request(`${base}/pdf-design`, S.pdfDesign),
   patchUser: (id: string, action: 'deactivate' | 'reactivate' | 'reset_password') =>
     request(`/api/admin/users/${encodeURIComponent(id)}`, S.patchUserResponse, { method: 'PATCH', body: { action } }),
   adminBands: () => request('/api/admin/bands', z.array(S.band)),

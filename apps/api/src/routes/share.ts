@@ -6,7 +6,7 @@ import type { AppEnv, Deps } from '../context';
 import { analyses, athletes, shareLinks } from '../db/schema';
 import { notFound, sha256 } from '../util';
 import { toDetail } from '../analysisView';
-import { readKeyframe, readKeypoints } from './analyses';
+import { pickPdfDesign, readKeyframe, readKeypoints } from './analyses';
 
 export const shareRoute = new Hono<AppEnv>();
 
@@ -39,6 +39,12 @@ shareRoute.get('/:token', async (c) => {
   c.header('cache-control', 'no-store');
   c.header('x-robots-tag', 'noindex');
   return c.json(sharedReport.parse({ ...rest, athleteFirstName: firstName, expiresAt: link.expiresAt }));
+});
+
+shareRoute.get('/:token/pdf-design', async (c) => {
+  await resolveShare(c.get('deps'), c.req.param('token'));
+  c.header('cache-control', 'no-store');
+  return c.json(pickPdfDesign());
 });
 
 shareRoute.get('/:token/keypoints', async (c) => {
