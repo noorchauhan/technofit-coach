@@ -14,6 +14,7 @@ import { MetricPage } from './routes/MetricPage';
 import { SharePage } from './routes/SharePage';
 import { AccountPage } from './routes/AccountPage';
 import { HelpPage, PrivacyPage } from './routes/InfoPages';
+import { ComponentsLab } from './routes/ComponentsLab';
 import { NotFoundPage } from './routes/NotFoundPage';
 import { CoachesPage } from './routes/admin/CoachesPage';
 import { BandsPage } from './routes/admin/BandsPage';
@@ -103,6 +104,7 @@ export function App() {
               {/* Engine lab and labelling tools (developer tools; save nothing to the server): open during development,
                   admin-only in production so coaches never land in them. */}
               <Route path="/lab" element={import.meta.env.DEV ? <LabPage /> : <RequireAuth role="admin"><LabPage /></RequireAuth>} />
+              <Route path="/lab/components/*" element={<RequireAuth role="admin"><ComponentsLab /></RequireAuth>} />
               <Route path="/lab/label" element={import.meta.env.DEV ? <LabelPage /> : <RequireAuth role="admin"><LabelPage /></RequireAuth>} />
               <Route path="*" element={<NotFoundPage />} />
             </Routes>

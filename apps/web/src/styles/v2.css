@@ -1,0 +1,173 @@
+/* ================= UX rebuild (v2) components: TabBar, ListRow, Status, Chip =================
+   Adapted from stridewise-ux-rebuild-pack/design/v2-reference.css; tokens only, controls 44 px or taller. */
+.v2-status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font: 600 14px/20px var(--font-sans);
+  color: var(--ink);
+  white-space: nowrap;
+}
+.v2-dot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: var(--radius-pill);
+  display: inline-block;
+}
+.v2-dot-within { background: var(--within); }
+.v2-dot-close { background: var(--close); }
+.v2-dot-outside { background: var(--outside); }
+.v2-dot-neutral { background: var(--ink-muted); }
+
+.v2-tabs {
+  display: flex;
+  background: var(--paper);
+  border-bottom: 1px solid var(--line);
+}
+.v2-tab {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  padding: 0 var(--space-2);
+  font: 400 15px/20px var(--font-sans);
+  color: var(--ink);
+  text-decoration: none;
+  border-bottom: 3px solid transparent;
+}
+.v2-tab-on {
+  font-weight: 600;
+  border-bottom-color: var(--ink);
+}
+.v2-tab:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: -2px;
+}
+@media (min-width: 1024px) {
+  .v2-tabs:not(.v2-tabs-bottom) .v2-tab {
+    flex: none;
+    padding: 0 20px;
+  }
+}
+.v2-tabs-bottom {
+  border-bottom: 0;
+  border-top: 1px solid var(--line);
+}
+.v2-tabs-bottom .v2-tab {
+  min-height: 56px;
+  border-bottom: 0;
+  border-top: 3px solid transparent;
+}
+.v2-tabs-bottom .v2-tab-on {
+  border-top-color: var(--ink);
+}
+
+.v2-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  width: 100%;
+  min-height: 44px;
+  padding: 12px 0;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: none;
+  color: var(--ink);
+  text-align: left;
+  text-decoration: none;
+  font: inherit;
+  cursor: pointer;
+}
+.v2-row:hover .v2-row-title {
+  text-decoration: underline;
+}
+.v2-row:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+.v2-row-on {
+  background: var(--volt-tint);
+  border-radius: var(--radius-sm);
+  padding-left: var(--space-2);
+  padding-right: var(--space-2);
+}
+.v2-row-on .v2-row-title {
+  font-weight: 600;
+}
+.v2-row-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+.v2-row-title {
+  font: 600 17px/24px var(--font-sans);
+  overflow-wrap: anywhere;
+}
+.v2-row-detail {
+  font: var(--text-data);
+  color: var(--ink-muted);
+}
+.v2-row-value {
+  font: 600 30px/32px var(--font-display);
+  font-variant-numeric: tabular-nums;
+}
+.v2-row-aside {
+  font: var(--text-data);
+  color: var(--ink-muted);
+}
+.v2-chev::after {
+  content: '\203A';
+  font-size: 26px;
+  line-height: 1;
+  color: var(--ink-muted);
+}
+.v2-plus::after {
+  content: '+';
+  font-size: 24px;
+  color: var(--ink-muted);
+}
+.v2-plus-open::after {
+  content: '\2013';
+}
+
+.v2-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.v2-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 44px;
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--ink);
+  font: 600 14px/20px var(--font-sans);
+  cursor: pointer;
+}
+.v2-chip-on {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--chalk);
+}
+.v2-chip-count {
+  font: 500 14px/20px var(--font-mono);
+  opacity: 0.8;
+}
+.v2-chip:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+.v2-section-label {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
