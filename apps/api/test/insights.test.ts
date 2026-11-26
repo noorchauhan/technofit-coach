@@ -27,6 +27,7 @@ function validFor(input: InsightInput) {
     caveats: [],
     simple_explanation: 'Your running looks relaxed. Try to let each foot land a little closer under your body, like stepping onto a moving walkway.',
     goal_link: input.athlete.goal ? 'Smoother steps make the long run feel easier.' : '',
+    visual_notes: input.key_moments?.length ? ['Your arms stay relaxed and swing forward and back.'] : [],
   };
 }
 
@@ -226,5 +227,45 @@ describe('coaching notes are written once per analysis', () => {
     const again = await (await post({ regenerate: true })).json();
     expect(again.cached).toBe(true);
     expect(p.calls.length).toBe(1);
+  });
+});
+
+describe('vision check', () => {
+  async function setVision(on: boolean) {
+    const admin = await t.adminCookie();
+    await t.req('PUT', '/api/admin/settings', { cookie: admin, json: { llmProvider: 'openrouter', llmModel: 'test/model', visionEnabled: on } });
+  }
+  type Call = { input: InsightInput; images?: { caption: string; jpegBase64: string }[] };
+  function capture() {
+    const calls: Call[] = [];
+    t.mock.provider = {
+      name: 'openrouter',
+      async generate(input, opts) {
+        calls.push({ input, images: opts.images });
+        return { output: validFor(input), tokensIn: 1, tokensOut: 1 };
+      },
+    };
+    return calls;
+  }
+
+  it('off (the default): no photos are sent and there are no visual notes', async () => {
+    await setVision(false);
+    const calls = capture();
+    const rec = await (await t.req('POST', `/api/analyses/${analysisId}/insights`, { cookie: coach.cookie, json: {} })).json();
+    expect(calls[0].images).toBeUndefined();
+    expect(calls[0].input.key_moments).toBeUndefined();
+    expect(rec.output.visual_notes).toEqual([]);
+  });
+
+  it('on: the stored key-moment JPEGs go with the numbers, and the notes keep what the AI saw', async () => {
+    await setVision(true);
+    const calls = capture();
+    const rec = await (await t.req('POST', `/api/analyses/${analysisId}/insights`, { cookie: coach.cookie, json: {} })).json();
+    expect(calls[0].images?.length).toBeGreaterThan(0);
+    expect(calls[0].images![0].caption).toMatch(/^Photo 1: /);
+    expect(Buffer.from(calls[0].images![0].jpegBase64, 'base64').subarray(0, 2)).toEqual(Buffer.from([0xff, 0xd8])); // JPEG
+    expect(calls[0].input.key_moments?.length).toBe(calls[0].images!.length);
+    expect(rec.source).toBe('llm');
+    expect(rec.output.visual_notes).toEqual(['Your arms stay relaxed and swing forward and back.']);
   });
 });

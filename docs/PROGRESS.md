@@ -127,3 +127,17 @@
 - The PDF design is now chosen by the server for each download; there is no picker in the UI.
 - The report stage has Play/Pause with slow motion (1×, ½×, ¼×); checked in the browser on a stored analysis with its saved video.
 - 186 unit tests (3 new) and 4 e2e tests pass. Typecheck and lint are clean.
+
+## Vision check and installable app (2026-11-27)
+
+- Vision check implemented end to end:
+  - providers;
+  - prompt 1.2.0;
+  - checks;
+  - the report section "What the AI saw in the key moments";
+  - the PDF;
+  - the admin copy.
+- 3 new tests, and one real Claude call verified it.
+- Installable app: manifest, icons, iOS tags, service worker with offline shell, and an install card for Android and iPhone.
+- Checked the production build with Chrome's installability API (no errors) and an offline reload.
+- 189 unit tests and 4 e2e tests pass. Typecheck and lint are clean.

@@ -34,6 +34,8 @@ export const insightInput = z.object({
     .object({ date: z.string(), changes: z.array(z.object({ key: z.string(), from: z.number(), to: z.number() })) })
     .optional(),
   allowed_drills: z.array(z.object({ id: z.string(), title: z.string(), targets: z.array(z.string()) })),
+  /** Vision check only: the photos attached to the request, in order. Absent when no photos are sent. */
+  key_moments: z.array(z.object({ moment: z.enum(['foot_strike', 'midstance', 'toe_off']), foot: z.enum(['left', 'right']) })).max(3).optional(),
 });
 export type InsightInput = z.infer<typeof insightInput>;
 
@@ -41,7 +43,7 @@ export type InsightInput = z.infer<typeof insightInput>;
 export const INSIGHT_JSON_SCHEMA = {
   type: 'object',
   additionalProperties: false,
-  required: ['headline', 'strengths', 'focus_areas', 'progress_note', 'retest_in_weeks', 'caveats', 'simple_explanation', 'goal_link'],
+  required: ['headline', 'strengths', 'focus_areas', 'progress_note', 'retest_in_weeks', 'caveats', 'simple_explanation', 'goal_link', 'visual_notes'],
   properties: {
     headline: { type: 'string', minLength: 10, maxLength: 200 },
     strengths: { type: 'array', maxItems: 4, items: { type: 'string', maxLength: 200 } },
@@ -68,6 +70,7 @@ export const INSIGHT_JSON_SCHEMA = {
     caveats: { type: 'array', maxItems: 4, items: { type: 'string', maxLength: 200 } },
     simple_explanation: { type: 'string', minLength: 40, maxLength: 900 },
     goal_link: { type: 'string', maxLength: 300 },
+    visual_notes: { type: 'array', maxItems: 3, items: { type: 'string', maxLength: 220 } },
   },
 } as const;
 
@@ -135,7 +138,8 @@ export function checkInsight(out: InsightOutput, input: InsightInput): string[] 
     }
   }
   const allowed = allowedNumbers(input);
-  const prose = [out.headline, ...out.strengths, out.progress_note, ...out.caveats, out.simple_explanation, out.goal_link, ...out.focus_areas.flatMap((f) => [f.finding, f.why_it_matters, f.cue])];
+  const prose = [out.headline, ...out.strengths, out.progress_note, ...out.caveats, out.simple_explanation, out.goal_link, ...out.visual_notes, ...out.focus_areas.flatMap((f) => [f.finding, f.why_it_matters, f.cue])];
+  if (!input.key_moments?.length && out.visual_notes.length) problems.push('visual_notes must be empty when no photos were attached');
   if (!input.athlete.goal && out.goal_link.trim()) problems.push('goal_link must be empty when no goal is given');
   if (/\d/.test(out.simple_explanation)) problems.push('simple_explanation must use everyday words, with no numbers');
   for (const text of prose) {
@@ -280,6 +284,7 @@ export function ruleBasedInsight(input: InsightInput, bands: BandRow[]): Insight
     caveats: caveats.slice(0, 4),
     simple_explanation: plainSummary(input, focus, pri.length > 0),
     goal_link: goalLink,
+    visual_notes: [],
   };
 }
 

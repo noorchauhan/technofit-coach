@@ -124,6 +124,15 @@ export function createApp(deps: Deps = createDeps()) {
     const dist = isAbsolute(deps.env.webDist) ? deps.env.webDist : resolve(API_ROOT, deps.env.webDist);
     const root = relative(process.cwd(), dist) || '.';
     const indexPath = resolve(dist, 'index.html');
+    // the service worker must always be re-checked, or an old one keeps serving an old app
+    app.use('/sw.js', async (c, next) => {
+      await next();
+      c.header('cache-control', 'no-cache');
+    });
+    app.use('/manifest.webmanifest', async (c, next) => {
+      await next();
+      c.header('content-type', 'application/manifest+json');
+    });
     app.use('*', serveStatic({ root }));
     app.get('*', (c) => (existsSync(indexPath) ? c.html(readFileSync(indexPath, 'utf8')) : c.text('Not found', 404)));
   }

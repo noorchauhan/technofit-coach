@@ -269,12 +269,14 @@ export const insightOutput = z.object({
   simple_explanation: z.string().min(40).max(900),
   /** Prompt 1.1.0: how the focus serves the athlete's goal; empty when no goal is set. */
   goal_link: z.string().max(300),
+  /** Prompt 1.2.0: what the AI noticed in the key-moment photos (vision check on); empty otherwise. */
+  visual_notes: z.array(z.string().max(220)).max(3),
 });
 export type InsightOutput = z.infer<typeof insightOutput>;
 
 /** Stored notes: rows written by prompt 1.0.0 have no plain-language fields; read them as empty. */
 export const storedInsightOutput = z.preprocess(
-  (v) => (v && typeof v === 'object' ? { simple_explanation: '', goal_link: '', ...(v as object) } : v),
+  (v) => (v && typeof v === 'object' ? { simple_explanation: '', goal_link: '', visual_notes: [], ...(v as object) } : v),
   insightOutput.extend({ simple_explanation: z.string().max(900) }),
 );
 

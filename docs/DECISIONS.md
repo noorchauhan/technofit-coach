@@ -190,3 +190,29 @@ The project owner asked for a system built from Ochy's published techniques and 
   - Play/Pause plays the saved video with the overlay following it frame by frame (`requestVideoFrameCallback` where available). It loops over the analysed part of the clip.
   - Speeds are 1×, ½× and ¼×. Without a saved video it steps through the keypoints in real time.
   - Scrubbing or picking a key moment pauses playback, and playback starts from the frame on screen.
+
+## Vision check and installable app (2026-11-27)
+
+- **Vision check (prompt 1.2.0).** The admin switch was saved but unused until now.
+  - When it is on, the three stored key-moment JPEGs (foot strike, midstance, toe-off) go to the provider with the numbers. Only those stills are sent, never the video, and only when the switch is on (CLAUDE.md "Do not").
+  - Supported on Anthropic (image blocks), Gemini (`inlineData`) and OpenRouter (`image_url`).
+  - The input gains `key_moments` so the model knows which photo is which, and the cache hash changes with it.
+  - Output gains `visual_notes` (up to 3). These are refused when no photos were sent, and they go through the same number check, so the AI cannot read an angle off a photo.
+  - The prompt forbids estimating numbers, contradicting the measures, or commenting on body shape, looks or identity.
+  - Notes stored before 1.2.0 read with `visual_notes: []`.
+  - Verified with one real Claude Haiku call on a stored analysis: three photos, about 8.5k input tokens, two sensible notes, checks passed.
+- **Anthropic adapter:** a reply that breaks a limit structured outputs don't enforce (such as string length) is now handed back to the insights service. The retry then lists the exact problems; before, it was treated as "provider unreachable" and retried blind.
+- **Installable app (web-only, per CLAUDE.md rule 1).**
+  - Manifest: standalone display, chalk theme, icons including a maskable one. The icon is drawn from the tokens: a volt "S" with a stride bar on the ink stage, with lane lines behind.
+  - iOS home-screen tags.
+  - Service worker `public/sw.js`, registered in production only:
+    - never touches `/api`;
+    - pages are network-first with the cached shell as the offline fallback;
+    - hashed assets, models, icons and fonts are cache-first;
+    - the shell, its linked assets and the Latin font files are precached at install;
+    - `ignoreVary` is used because module scripts are CORS requests and the server sends `Vary: Origin`.
+  - `/sw.js` is served `no-cache`.
+  - Install card in the coach app: Android uses `beforeinstallprompt`, iPhone shows "Share, then Add to Home Screen". It hides when installed or for 30 days after "Not now"; that preference is kept in localStorage and is not auth.
+  - Chrome reports no installability errors on the production build.
+  - Offline, the app opens to its shell; only the live session call needs the network.
+  - Install and the service worker need HTTPS (or localhost), so plain `http://<LAN IP>` won't offer install. The Oracle deployment is HTTPS.

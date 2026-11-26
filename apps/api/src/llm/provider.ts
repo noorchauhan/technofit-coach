@@ -1,11 +1,17 @@
 import type { InsightInput } from '@stridewise/shared';
 
-/** docs/INSIGHTS.md provider interface. `messages` carries the retry turn with validation errors. */
+/** A key-moment photo for the vision check: JPEG bytes as base64, with a caption naming the moment. */
+export type InsightImage = { caption: string; jpegBase64: string };
+
+/**
+ * docs/INSIGHTS.md provider interface. `retryNote` carries the validation errors for the retry turn.
+ * `images` is set only when the admin has enabled the vision check.
+ */
 export interface InsightProvider {
   name: 'openrouter' | 'gemini' | 'anthropic';
   generate(
     input: InsightInput,
-    opts: { model: string; system: string; jsonSchema: object; retryNote?: string; signal?: AbortSignal },
+    opts: { model: string; system: string; jsonSchema: object; retryNote?: string; signal?: AbortSignal; images?: InsightImage[] },
   ): Promise<{ output: unknown; tokensIn: number; tokensOut: number }>;
 }
 

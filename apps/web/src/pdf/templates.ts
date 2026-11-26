@@ -91,6 +91,16 @@ async function body(f: Flow, m: ReportModel, imgs: PDFImage[], o: BodyOpts) {
       }
       f.y += 8;
     }
+    if (m.visualNotes.length) {
+      f.ensure(30 + m.visualNotes.length * 16);
+      k.label('What the AI saw in the key moments', f.x, f.y, t.muted);
+      f.y += 14;
+      for (const s of m.visualNotes) {
+        k.circle(f.x + 3, f.y + 6, 2.2, { fill: t.accent });
+        f.y += k.text(s, f.x + 12, f.y, { size: 8.8, color: t.fg, maxWidth: f.w - 12, lineHeight: 12.5 }) + 3;
+      }
+      f.y += 8;
+    }
     if (m.progress) {
       f.ensure(40);
       f.y += k.text(`Since last time: ${m.progress}`, f.x, f.y, { size: 8.8, color: t.fg, maxWidth: f.w, lineHeight: 12.5 }) + 12;

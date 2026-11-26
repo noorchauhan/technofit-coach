@@ -22,6 +22,7 @@ const good = {
   caveats: [],
   simple_explanation: 'Your step rhythm suits this pace. Keep your steps quick and light, like running over warm sand.',
   goal_link: '',
+  visual_notes: [],
 };
 
 function stub(reply: { stop_reason?: string; text?: string; status?: number }) {

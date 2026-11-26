@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-export const PROMPT_VERSION = '1.1.0';
+export const PROMPT_VERSION = '1.2.0';
 
 export const metricInput = z.object({
   key: z.string(), value: z.number(), unit: z.string(),
@@ -36,6 +36,7 @@ export const insightOutput = z.object({
   caveats: z.array(z.string().max(200)).max(4),
   simple_explanation: z.string().min(40).max(900),
   goal_link: z.string().max(300),
+  visual_notes: z.array(z.string().max(220)).max(3),
 });
 
 export type InsightInput = z.infer<typeof insightInput>;

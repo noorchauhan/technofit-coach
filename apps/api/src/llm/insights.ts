@@ -23,10 +23,11 @@ import {
 } from '@stridewise/shared';
 import type { Deps } from '../context';
 import { analyses, athletes, insights } from '../db/schema';
+import { storedKeyframes } from '../analysisView';
 import { listBands, listDrills, getSettings } from '../repo';
 import { newId, parseJson, sha256 } from '../util';
 import { PROMPT_VERSION } from './prompt';
-import { TIMEOUT_MS } from './provider';
+import { TIMEOUT_MS, type InsightImage } from './provider';
 import { ANTHROPIC_DEFAULT_MODEL } from './anthropic';
 import { resolveApiKey } from '../repo';
 
@@ -122,9 +123,29 @@ export async function buildInputFor(deps: Deps, a: AnalysisRow, athlete: Athlete
   return insightInputSchema.parse(input);
 }
 
+/**
+ * Vision check (admin setting, off by default): the stored key-moment stills go to the AI with the numbers.
+ * Only those three JPEGs, never the video. Returns nothing when the setting is off or no stills are stored.
+ */
+async function keyMomentPhotos(deps: Deps, a: AnalysisRow): Promise<{ images: InsightImage[]; moments: NonNullable<InsightInput['key_moments']> }> {
+  const kfs = parseJson(storedKeyframes, a.keyframesJson, 'keyframes');
+  const images: InsightImage[] = [];
+  const moments: NonNullable<InsightInput['key_moments']> = [];
+  for (const k of kfs.slice(0, 3)) {
+    const buf = k.ref ? await deps.storage.get(k.ref) : null;
+    if (!buf || buf.length > 2_000_000) continue;
+    const foot = k.foot === 'L' ? 'left' : 'right';
+    images.push({ caption: `Photo ${images.length + 1}: ${k.label.replace('_', ' ')}, ${foot} foot.`, jpegBase64: buf.toString('base64') });
+    moments.push({ moment: k.label, foot });
+  }
+  return { images, moments };
+}
+
 export async function generateInsight(deps: Deps, a: AnalysisRow, athlete: AthleteRow): Promise<InsightRecord> {
   const input = await buildInputFor(deps, a, athlete);
   const s = await getSettings(deps);
+  const vision = s.visionEnabled ? await keyMomentPhotos(deps, a) : { images: [], moments: [] };
+  if (vision.images.length) input.key_moments = vision.moments;
   const providerName = s.llmProvider;
   const model = s.llmModel || (providerName === 'anthropic' ? ANTHROPIC_DEFAULT_MODEL : '');
   const inputHash = sha256(JSON.stringify(input) + PROMPT_VERSION + providerName + model);
@@ -158,6 +179,7 @@ export async function generateInsight(deps: Deps, a: AnalysisRow, athlete: Athle
           system: deps.systemPrompt,
           jsonSchema: INSIGHT_JSON_SCHEMA,
           retryNote,
+          ...(vision.images.length ? { images: vision.images } : {}),
           signal: AbortSignal.timeout(TIMEOUT_MS),
         });
         tokensIn += res.tokensIn;

@@ -237,7 +237,11 @@ export function SettingsPage() {
             <span>
               Allow the vision check
               <br />
-              <span className="small">Stored for a later version. Keyframes are not sent to the AI in this version.</span>
+              <span className="small">
+                When on, the three key-moment photos (foot strike, midstance, toe-off) are sent to the AI with the measurements, so the notes can
+                add what it sees, such as arm swing or tension. Only those stills, never the video. Numbers still come only from the measurements.
+                Each analysis costs a little more. Applies to notes written from now on.
+              </span>
             </span>
           </label>
           <div>

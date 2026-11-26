@@ -9,12 +9,24 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod';
 import { ANTHROPIC_DEFAULT_MODEL, CLAUDE_EFFORT_MODELS, CLAUDE_SERVER_FALLBACK_MODELS, insightOutput } from '@stridewise/shared';
-import { type InsightProvider, ProviderError, TIMEOUT_MS, parseModelJson, userMessage } from './provider';
+import { type InsightImage, type InsightProvider, ProviderError, TIMEOUT_MS, parseModelJson, userMessage } from './provider';
 
 export { ANTHROPIC_DEFAULT_MODEL };
 
+/** User content: the text alone, or (vision check) each photo with its caption, then the text. */
+export function anthropicContent(user: string, images?: InsightImage[]) {
+  if (!images?.length) return user;
+  return [
+    ...images.flatMap((im) => [
+      { type: 'text' as const, text: im.caption },
+      { type: 'image' as const, source: { type: 'base64' as const, media_type: 'image/jpeg' as const, data: im.jpegBase64 } },
+    ]),
+    { type: 'text' as const, text: user },
+  ];
+}
+
 /** Build the request body (exported for tests). */
-export function anthropicRequest(model: string, system: string, user: string) {
+export function anthropicRequest(model: string, system: string, user: string | ReturnType<typeof anthropicContent>) {
   const id = model.trim() || ANTHROPIC_DEFAULT_MODEL;
   const fallback = CLAUDE_SERVER_FALLBACK_MODELS.has(id);
   return {
@@ -36,10 +48,11 @@ export function anthropicProvider(apiKey: string, fetchImpl?: typeof fetch): Ins
   const client = new Anthropic({ apiKey, timeout: TIMEOUT_MS, maxRetries: 0, ...(fetchImpl ? { fetch: fetchImpl } : {}) });
   return {
     name: 'anthropic',
-    async generate(input, { model, system, jsonSchema, retryNote, signal }) {
+    async generate(input, { model, system, jsonSchema, retryNote, signal, images }) {
       try {
         // create() (not parse()) so stop_reason is checked before any JSON parsing: a refusal has no JSON.
-        const response = await client.beta.messages.create(anthropicRequest(model, system, userMessage(input, jsonSchema, retryNote)), { signal });
+        const content = anthropicContent(userMessage(input, jsonSchema, retryNote), images);
+        const response = await client.beta.messages.create(anthropicRequest(model, system, content), { signal });
         if (response.stop_reason === 'refusal') throw new ProviderError('Claude declined this request');
         if (response.stop_reason === 'max_tokens') throw new ProviderError('Claude reply was cut off');
         const text = response.content
@@ -47,10 +60,12 @@ export function anthropicProvider(apiKey: string, fetchImpl?: typeof fetch): Ins
           .map((b) => (b as { text: string }).text)
           .join('');
         if (!text) throw new ProviderError('Claude reply had no text');
-        const parsed = insightOutput.safeParse(parseModelJson(text));
-        if (!parsed.success) throw new ProviderError('Claude reply did not match the insight schema');
+        // Structured outputs fix the shape but not every limit (e.g. string lengths). A reply that breaks one
+        // is returned as is: the insights service validates it and retries with the exact problems listed.
+        const json = parseModelJson(text);
+        const parsed = insightOutput.safeParse(json);
         return {
-          output: parsed.data,
+          output: parsed.success ? parsed.data : json,
           tokensIn: response.usage?.input_tokens ?? 0,
           tokensOut: response.usage?.output_tokens ?? 0,
         };

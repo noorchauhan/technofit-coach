@@ -78,6 +78,7 @@ describe('insights', () => {
       caveats: [],
       simple_explanation: 'You run with a quick rhythm of 999 steps and it looks relaxed overall.',
       goal_link: '',
+      visual_notes: [],
     };
     const problems = checkInsight(bad, input);
     expect(problems.some((p) => p.includes('simple_explanation'))).toBe(true);
@@ -105,6 +106,14 @@ describe('insights', () => {
   it('filming advice frame rates are allowed in prose', () => {
     const out = { ...ruleBasedInsight(input, DEFAULT_BANDS), caveats: ['Re-film at 60 fps or more, ideally 120 fps.'] };
     expect(checkInsight(out, input)).toEqual([]);
+  });
+
+  it('visual notes are refused when no photos were attached', () => {
+    const out = { ...ruleBasedInsight(input, DEFAULT_BANDS), visual_notes: ['Arms swing across the body.'] };
+    expect(checkInsight(out, input)).toContain('visual_notes must be empty when no photos were attached');
+    const withPhotos = { ...input, key_moments: [{ moment: 'foot_strike' as const, foot: 'left' as const }] };
+    expect(checkInsight(out, withPhotos)).toEqual([]);
+    expect(checkInsight({ ...out, visual_notes: ['Knee bent about 47 degrees.'] }, withPhotos).some((p) => p.includes('47'))).toBe(true);
   });
 
   it('a goal_link is refused when no goal was given', () => {

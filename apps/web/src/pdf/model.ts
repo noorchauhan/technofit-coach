@@ -40,6 +40,7 @@ export type ReportModel = {
   plain: string;
   focus: { name: string; finding: string; why: string; cue: string; certainty: string; drills: string[] }[];
   strengths: string[];
+  visualNotes: string[];
   caveats: string[];
   progress: string;
   retestWeeks: number;
@@ -102,6 +103,7 @@ export async function buildModel(d: Detailish, firstName: string, insight: Insig
       drills: f.drill_ids.map((id) => drillTitle.get(id)).filter((x): x is string => !!x),
     })),
     strengths: o?.strengths ?? [],
+    visualNotes: o?.visual_notes ?? [],
     caveats: o?.caveats ?? [],
     progress: o?.progress_note ?? '',
     retestWeeks: o?.retest_in_weeks ?? 4,

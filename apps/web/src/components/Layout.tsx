@@ -1,4 +1,5 @@
 import { NavLink, Link, Outlet, useNavigate } from 'react-router-dom';
+import { InstallPrompt } from './InstallPrompt';
 import type { ReactNode } from 'react';
 import { useAuth } from '../auth/AuthContext';
 import { BackIcon } from './ui';
@@ -76,6 +77,7 @@ export function CoachShell() {
         Skip to content
       </a>
       <AppNav />
+      <InstallPrompt />
       <Outlet />
       <MobileTabBar />
     </div>

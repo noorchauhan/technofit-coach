@@ -4,7 +4,17 @@ import { type InsightProvider, ProviderError, TEMPERATURE, parseModelJson, postJ
 export function openrouterProvider(apiKey: string): InsightProvider {
   return {
     name: 'openrouter',
-    async generate(input, { model, system, jsonSchema, retryNote, signal }) {
+    async generate(input, { model, system, jsonSchema, retryNote, signal, images }) {
+      const text = userMessage(input, jsonSchema, retryNote);
+      const userContent = images?.length
+        ? [
+            ...images.flatMap((im) => [
+              { type: 'text', text: im.caption },
+              { type: 'image_url', image_url: { url: `data:image/jpeg;base64,${im.jpegBase64}` } },
+            ]),
+            { type: 'text', text },
+          ]
+        : text;
       const data = await postJson(
         'https://openrouter.ai/api/v1/chat/completions',
         { authorization: `Bearer ${apiKey}`, 'x-title': 'Stridewise' },
@@ -13,15 +23,15 @@ export function openrouterProvider(apiKey: string): InsightProvider {
           temperature: TEMPERATURE,
           messages: [
             { role: 'system', content: system },
-            { role: 'user', content: userMessage(input, jsonSchema, retryNote) },
+            { role: 'user', content: userContent },
           ],
           response_format: { type: 'json_schema', json_schema: { name: 'insight', strict: true, schema: jsonSchema } },
         },
         signal,
       );
-      const text = data?.choices?.[0]?.message?.content;
-      if (typeof text !== 'string') throw new ProviderError('OpenRouter reply had no content');
-      return { output: parseModelJson(text), tokensIn: data?.usage?.prompt_tokens ?? 0, tokensOut: data?.usage?.completion_tokens ?? 0 };
+      const reply = data?.choices?.[0]?.message?.content;
+      if (typeof reply !== 'string') throw new ProviderError('OpenRouter reply had no content');
+      return { output: parseModelJson(reply), tokensIn: data?.usage?.prompt_tokens ?? 0, tokensOut: data?.usage?.completion_tokens ?? 0 };
     },
   };
 }
