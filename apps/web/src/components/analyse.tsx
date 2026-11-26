@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import type { QualityCheck } from '@stridewise/biomech';
 import type { LiveFrame, Progress } from '../engine/run';
-import { clearStage, drawSkeleton } from '../lib/draw';
+import { clearStage, drawSkeleton, nearSideOf } from '../lib/draw';
 
 const GUIDE = {
   side: [
@@ -113,6 +113,8 @@ export function ProgressPanel({
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const shown = useRef<ImageBitmap | null>(null);
+  // leg visibility over the frames seen so far decides which side faces the camera (drawn bright)
+  const seen = useRef<NonNullable<LiveFrame['pts']>[]>([]);
   // Release a preview frame only when the next one replaces it (or on unmount). Closing it right after
   // drawing broke redraws: this effect re-runs on progress updates, and a closed bitmap cannot be drawn.
   useEffect(() => {
@@ -139,7 +141,14 @@ export function ProgressPanel({
     clearStage(ctx);
     // a closed ImageBitmap reports width 0; never draw one
     if (live.bitmap && live.bitmap.width > 0) ctx.drawImage(live.bitmap, 0, 0, c.width, c.height);
-    drawSkeleton(ctx, live.pts, { label: progress?.total ? `frame ${live.index + 1} of ${progress.total}` : `frame ${live.index + 1}` });
+    if (live.pts && seen.current.length < 400) seen.current.push(live.pts);
+    const near = seen.current.length >= 3 ? nearSideOf(seen.current) : undefined;
+    drawSkeleton(ctx, live.pts, {
+      nearSide: near,
+      annotateKnee: near,
+      live: true,
+      label: progress?.total ? `frame ${live.index + 1} of ${progress.total}` : `frame ${live.index + 1}`,
+    });
   }, [live, progress?.total]);
 
   const pct = progress?.total ? Math.min(100, Math.round((progress.frame / progress.total) * 100)) : progress?.phase === 'done' ? 100 : 0;

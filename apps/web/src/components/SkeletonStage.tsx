@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { decodeKeypoints, type Frame } from '@stridewise/biomech';
 import type { KeypointsFileT } from '@stridewise/shared';
-import { clearStage, drawSkeleton } from '../lib/draw';
+import { clearStage, drawSkeleton, nearSideOf } from '../lib/draw';
 
 type KF = { label: 'foot_strike' | 'midstance' | 'toe_off'; frame: number; tMs: number; foot: 'L' | 'R'; url?: string };
 type Ev = { foot: 'L' | 'R'; type: 'strike' | 'toeoff'; tMs: number; frame: number };
@@ -67,7 +67,10 @@ export function SkeletonStage({
     H = decoded?.height ?? 720;
   const kfAtFrame = keyframes.find((k) => k.frame === frame);
   const tMs = frames[frame]?.tMs ?? 0;
-  const nearSide: 'L' | 'R' | undefined = view === 'side' ? 'L' : undefined;
+  const nearSide = useMemo<'L' | 'R' | undefined>(
+    () => (view === 'side' ? (nearSideOf((decoded?.frames ?? []).map((f) => f.pts)) ?? 'L') : undefined),
+    [decoded, view],
+  );
 
   useEffect(() => {
     const v = videoRef.current;
@@ -93,6 +96,8 @@ export function SkeletonStage({
     drawSkeleton(ctx, pts, {
       nearSide,
       annotateShank: kfAtFrame?.label === 'foot_strike' && view === 'side' ? kfAtFrame.foot : undefined,
+      annotateKnee: view === 'side' ? (kfAtFrame?.foot ?? nearSide) : undefined,
+      highlightLeg: kfAtFrame?.foot,
       label,
     });
   });

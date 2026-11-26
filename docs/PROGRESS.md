@@ -68,3 +68,19 @@
 - Real runners against force plates (Fukuchi 2017, 6 runners × 3 speeds; markers projected to a side camera at 60 and 150 fps). Default (Ochy) method, after speed calibration: cadence MAE 0.05 spm; contact time MAE 12 ms per trial and 13 ms per step (held-out 14 ms); foot strike angle MAE 2.3–2.5°. Details and limits in `docs/DECISIONS.md`.
 - Default event method is now the Ochy method, speed-calibrated. `ENGINE_VERSION` 1.3.0. Force-plate gate tests on two fixtures (9 and 16 km/h). 177 tests pass.
 - Real smartphone keypoints at 30 fps (Zenodo, 6 people, OptiTrack truth via a marker rule checked on force plates): contact-time MAE 26 ms per 15 s clip, which matches Ochy's published 30 ms. Scripts in `scripts/validation/`.
+
+## Skeleton overlay redesign (2026-11-26)
+
+- `apps/web/src/lib/draw.ts` rewritten. Every stage uses it: live analysis, report scrubber, keyframe stills, labelling.
+  - Sizes follow the runner: line width is set from body height, with the trunk as a fallback when the feet or head are out of frame.
+  - Each segment has an ink casing under a coloured core. Joints are ring nodes, largest at hip, knee and ankle.
+  - Trunk is a spine with shoulder and hip bars, plus a neck to a head ring with a facing tick.
+  - Feet are drawn ankle → heel → toe.
+  - Low-visibility segments (v 0.3–0.6) are dashed and faded.
+  - Camera-side leg is volt; far leg is chalk, thinner and faded. The side is inferred from leg visibility (`nearSideOf`), not hard-coded to left. When it can't be told, left is volt and right is chalk.
+  - Callouts:
+    - knee flexion: dashed thigh extension plus an arc;
+    - shank angle at foot strike: plumb line plus an arc;
+    - each label sits in an ink pill with a hairline leader, placed on the side farthest from the figure.
+  - The frame label is a pill, with a volt dot during live analysis.
+- Display only: no engine numbers changed. The overlay's knee angle is the raw per-frame angle, not the filtered metric.

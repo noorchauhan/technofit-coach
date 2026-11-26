@@ -14,7 +14,7 @@ import {
 } from '@stridewise/biomech';
 import { captureStills, decodeVideo, type DecodeInfo } from '../video/decoder';
 import { createPoseEngine, MODEL_URL, type RawLandmark } from './pose';
-import { clearStage, drawSkeleton } from '../lib/draw';
+import { clearStage, drawSkeleton, nearSideOf } from '../lib/draw';
 
 export type Progress = {
   phase: 'loading-model' | 'decoding' | 'measuring' | 'stills' | 'done';
@@ -198,11 +198,12 @@ function renderSkeletonStills(result: AnalysisResult, frames: Frame[], width: nu
   c.width = Math.round(width * scale);
   c.height = Math.round(height * scale);
   const ctx = c.getContext('2d')!;
+  const near = view === 'side' ? (nearSideOf(frames.map((f) => f.pts)) ?? 'L') : undefined;
   return result.keyframes.map((k) => {
     clearStage(ctx);
     ctx.save();
     ctx.scale(scale, scale);
-    drawSkeleton(ctx, frames[k.frame]?.pts, { nearSide: view === 'side' ? 'L' : undefined, lineWidth: 6 });
+    drawSkeleton(ctx, frames[k.frame]?.pts, { nearSide: near, annotateKnee: view === 'side' ? k.foot : undefined, highlightLeg: k.foot });
     ctx.restore();
     return { ...k, dataUrl: c.toDataURL('image/jpeg', 0.8) };
   });
