@@ -7,6 +7,7 @@ import '@fontsource/ibm-plex-mono/500.css';
 import './styles/tokens.css';
 import './styles/app.css';
 import './styles/v2.css';
+import './styles/run.css';
 import { App } from './App';
 
 // Installable app: the service worker caches the shell and static files (never /api). Production only, so

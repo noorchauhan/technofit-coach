@@ -52,11 +52,11 @@ export function MobileTabBar() {
 }
 
 /** Mobile top bar: back arrow, title, optional action (hidden from 900 px). */
-export function MobileBar({ back, title, action }: { back?: string; title?: string; action?: ReactNode }) {
+export function MobileBar({ back, backLabel, title, action }: { back?: string; backLabel?: string; title?: string; action?: ReactNode }) {
   return (
     <header className="mobilebar">
       {back ? (
-        <Link to={back} className="icon-btn" aria-label="Back">
+        <Link to={back} className="icon-btn" aria-label={backLabel ?? 'Back'}>
           <BackIcon />
         </Link>
       ) : (

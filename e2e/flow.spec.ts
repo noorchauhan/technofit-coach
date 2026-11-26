@@ -90,29 +90,44 @@ test('admin to coach to report to share to logout', async ({ page, browser }, in
   await page.getByTestId('keypoints-input').setInputFiles(FIXTURE);
   await expect(page.getByText('synthetic-side-120fps.json')).toBeVisible();
   await page.getByRole('button', { name: 'Analyse' }).click();
-  await expect(page).toHaveURL(/\/analyses\/[^/]+$/, { timeout: 30000 });
+  // the run opens on its Summary tab
+  await expect(page).toHaveURL(/\/analyses\/[^/]+\/summary$/, { timeout: 30000 });
+  const runBase = page.url().replace(/\/summary$/, '');
 
-  // report
-  const checkReport = async () => {
-    await expect(page.getByRole('heading', { level: 1, name: 'Side-view analysis' })).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Measurements' })).toBeVisible();
-    await expect(page.getByRole('link', { name: /^Cadence, 17\d/ })).toBeVisible();
-    await expect(page.getByText('Written from the reference ranges')).toBeVisible({ timeout: 15000 });
-    await expect(page.getByRole('button', { name: 'Foot strike' })).toBeVisible();
-    await expect(page.getByText(/confidence (high|medium|low)/).first()).toBeVisible();
+  // run report: one tab at a time, each loadable by URL and after a refresh
+  const checkRun = async () => {
+    await expect(page.getByRole('heading', { level: 1, name: 'Run report' })).toBeVisible();
+    await expect(page.getByRole('navigation', { name: 'Run sections' }).getByRole('link', { name: 'Summary' })).toHaveAttribute('aria-current', 'page');
+    await expect(page.getByText('One thing to work on')).toBeVisible();
+    await expect(page.getByText(/measures are in range/)).toBeVisible();
   };
-  await checkReport();
-  const reportUrl = page.url();
-
-  // reopens identically after a hard refresh, with no video
+  await checkRun();
   await page.reload();
-  await checkReport();
+  await checkRun();
+  // the old single-page URL redirects to the summary
+  await page.goto(runBase);
+  await expect(page).toHaveURL(/\/summary$/);
 
-  // metric detail
-  await page.getByRole('link', { name: /^Cadence, / }).click();
+  // measures: only what needs work is open; cadence is in range in this clip
+  await page.getByRole('navigation', { name: 'Run sections' }).getByRole('link', { name: 'Measures' }).click();
+  await expect(page).toHaveURL(/\/measures$/);
+  await page.getByRole('radio', { name: /^In range/ }).click();
+  const rhythm = page.getByRole('button', { name: /Rhythm and bounce/ });
+  if (await rhythm.count()) await rhythm.click();
+  await page.getByRole('link', { name: /^Cadence\s*17\d/ }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Cadence' })).toBeVisible();
   await expect(page.getByText('How it was measured')).toBeVisible();
-  await page.goto(reportUrl);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/measures$/);
+
+  // video and drills tabs load directly by URL
+  await page.goto(`${runBase}/video`);
+  await expect(page.getByRole('button', { name: 'Foot strike' })).toBeVisible();
+  await page.goto(`${runBase}/drills`);
+  await expect(page).toHaveURL(/\/drills$/);
+  await page.goto(`${runBase}/summary`);
+  await expect(page.getByText('One thing to work on')).toBeVisible();
+  const reportUrl = page.url();
 
   // share: first name only, works without a session
   await page.locator('button:visible', { hasText: /^Share( report)?$/ }).first().click();

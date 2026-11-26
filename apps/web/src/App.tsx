@@ -9,7 +9,11 @@ import { ChangePasswordPage } from './routes/ChangePasswordPage';
 import { AthletesPage } from './routes/AthletesPage';
 import { AthleteFormPage } from './routes/AthleteFormPage';
 import { AthletePage } from './routes/AthletePage';
-import { ReportPage } from './routes/ReportPage';
+import { ReportPage, RunIndex } from './routes/ReportPage';
+import { RunSummary } from './routes/run/RunSummary';
+import { RunMeasures } from './routes/run/RunMeasures';
+import { RunVideo } from './routes/run/RunVideo';
+import { RunDrills } from './routes/run/RunDrills';
 import { MetricPage } from './routes/MetricPage';
 import { SharePage } from './routes/SharePage';
 import { AccountPage } from './routes/AccountPage';
@@ -84,7 +88,13 @@ export function App() {
                 <Route path="/athletes/:id" element={<AthletePage />} />
                 <Route path="/athletes/:id/edit" element={<AthleteFormPage />} />
                 <Route path="/analyse" element={<AnalysePage />} />
-                <Route path="/analyses/:id" element={<ReportPage />} />
+                <Route path="/analyses/:id" element={<ReportPage />}>
+                  <Route index element={<RunIndex />} />
+                  <Route path="summary" element={<RunSummary />} />
+                  <Route path="measures" element={<RunMeasures />} />
+                  <Route path="video" element={<RunVideo />} />
+                  <Route path="drills" element={<RunDrills />} />
+                </Route>
                 <Route path="/analyses/:id/metric/:key" element={<MetricPage />} />
                 <Route path="/account" element={<AccountPage />} />
               </Route>

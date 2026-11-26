@@ -13,6 +13,30 @@ const FOOT = { L: 'left', R: 'right' } as const;
  * Report stage: keyframe image (or dark stage) with the skeleton drawn from stored keypoints.
  * Works without the video: keyframe JPEGs + keypoints are enough to reopen a report.
  */
+/** True at 900 px and wider (desktop layout). */
+function useWide() {
+  const q = '(min-width: 900px)';
+  const [wide, setWide] = useState(() => typeof window !== 'undefined' && window.matchMedia?.(q).matches);
+  useEffect(() => {
+    const m = window.matchMedia?.(q);
+    if (!m) return;
+    const on = () => setWide(m.matches);
+    m.addEventListener('change', on);
+    return () => m.removeEventListener('change', on);
+  }, []);
+  return !!wide;
+}
+
+function OverlayHolder({ wide, children }: { wide: boolean; children: React.ReactNode }) {
+  if (wide) return <>{children}</>;
+  return (
+    <details className="view-menu">
+      <summary>View</summary>
+      <div className="view-menu-body">{children}</div>
+    </details>
+  );
+}
+
 export function SkeletonStage({
   keypoints,
   keyframes,
@@ -34,6 +58,7 @@ export function SkeletonStage({
   const images = useRef(new Map<string, HTMLImageElement>());
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const [, force] = useState(0);
+  const wide = useWide();
   // overlay controls: what is drawn on the video
   const [look, setLook] = useState<'body' | 'lines' | 'off'>('body');
   const [showAngles, setShowAngles] = useState(true);
@@ -281,6 +306,8 @@ export function SkeletonStage({
           <div className="s-head" style={{ left: `${(frame / n) * 100}%` }} />
         </div>
       )}
+      {/* on phones the overlay controls and legend fold into one "View" menu; play, speed and scrubber stay out */}
+      <OverlayHolder wide={wide}>
       <div className="overlay-bar" role="toolbar" aria-label="What is drawn on the video">
         <div className="overlay-seg" role="group" aria-label="Figure">
           {(
@@ -326,6 +353,7 @@ export function SkeletonStage({
           </li>
         </ul>
       )}
+      </OverlayHolder>
       <div className="row" role="group" aria-label="Key moments">
         {keyframes.map((k) => (
           <button key={k.label} type="button" className="btn-chip" aria-pressed={active === k.label} onClick={() => pick(k)}>

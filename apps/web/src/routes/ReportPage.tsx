@@ -1,127 +1,78 @@
+/**
+ * One run (UX rebuild screens D, E, Video, Drills): a shared run header with the tab bar, and the tab content
+ * from nested routes /analyses/:id/{summary,measures,video,drills}. /analyses/:id redirects to summary
+ * (an old "#drills" link lands on the Drills tab).
+ */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { PdfButton } from '../pdf/PdfButton';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, Navigate, Outlet, useLocation, useNavigate, useParams } from 'react-router-dom';
 import type { InsightRecord } from '@stridewise/shared';
 import { api, errorMessage } from '../api/client';
 import { MobileBar } from '../components/Layout';
 import { ErrorState, Loading } from '../components/ui';
-import { ReportBody, ReportHeader } from '../components/report';
-import { fmtDate, useAsync, useDocumentTitle, firstName, fmtDateTime } from '../lib/useAsync';
+import { useKeypoints } from '../components/report';
+import { ShareDialog } from '../components/ShareDialog';
+import { Status, TabBar, type Tone } from '../components/v2';
+import { PdfButton } from '../pdf/PdfButton';
+import { fmtDate, fmtDateTime, firstName, useAsync, useDocumentTitle } from '../lib/useAsync';
+import type { RunCtx } from './run/context';
 
-function ShareDialog({ id, open, onClose }: { id: string; open: boolean; onClose: () => void }) {
-  const ref = useRef<HTMLDialogElement>(null);
-  const [days, setDays] = useState<1 | 7 | 14 | 30>(14);
-  const [link, setLink] = useState<{ url: string; expiresAt: number } | null>(null);
-  const [err, setErr] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [copied, setCopied] = useState(false);
-  const [active, setActive] = useState<{ id: string; createdAt: number; expiresAt: number }[]>([]);
-  const loadActive = () =>
-    api
-      .shares(id)
-      .then(setActive)
-      .catch(() => setActive([]));
+const QUALITY: Record<'good' | 'fair' | 'poor', { tone: Tone; word: string }> = {
+  good: { tone: 'within', word: 'Good video' },
+  fair: { tone: 'close', word: 'Fair video' },
+  poor: { tone: 'outside', word: 'Poor video' },
+};
+
+/** /analyses/:id → the Summary tab, or the Drills tab for old "#drills" links. */
+export function RunIndex() {
+  const { hash } = useLocation();
+  return <Navigate to={hash === '#drills' ? 'drills' : 'summary'} replace />;
+}
+
+/** The "…" menu: Download PDF and Delete analysis. */
+function RunMenu({ ctx, onDelete }: { ctx: RunCtx; onDelete: () => Promise<void> }) {
+  const [open, setOpen] = useState(false);
+  const [confirm, setConfirm] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const d = ref.current;
-    if (!d) return;
-    if (open && !d.open) {
-      d.showModal();
-      void loadActive();
-    }
-    if (!open && d.open) d.close();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (!open) return;
+    const close = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && (setOpen(false), setConfirm(false));
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && (setOpen(false), setConfirm(false));
+    document.addEventListener('mousedown', close);
+    document.addEventListener('keydown', esc);
+    return () => {
+      document.removeEventListener('mousedown', close);
+      document.removeEventListener('keydown', esc);
+    };
   }, [open]);
-  const revoke = async (shareId: string) => {
-    try {
-      await api.revokeShare(id, shareId);
-      await loadActive();
-    } catch (e) {
-      setErr(errorMessage(e));
-    }
-  };
-  const create = async () => {
-    setBusy(true);
-    setErr(null);
-    try {
-      const r = await api.share(id, days);
-      setLink({ url: new URL(r.url, window.location.origin).href, expiresAt: r.expiresAt });
-      void loadActive();
-    } catch (e) {
-      setErr(errorMessage(e));
-    } finally {
-      setBusy(false);
-    }
-  };
-  const copy = async () => {
-    if (!link) return;
-    try {
-      await navigator.clipboard.writeText(link.url);
-      setCopied(true);
-    } catch {
-      setCopied(false);
-    }
-  };
+  const { d, insight } = ctx;
   return (
-    <dialog ref={ref} className="dialog" aria-labelledby="share-h" onClose={onClose}>
-      <div className="stack">
-        <h2 id="share-h" className="heading">
-          Share this report
-        </h2>
-        <p className="small">Anyone with the link can view the report until it expires. It shows the athlete’s first name only and never your notes.</p>
-        {active.length > 0 && (
-          <div className="stack-2">
-            <span className="label">Links that work now</span>
-            <ul className="share-list" role="list">
-              {active.map((s) => (
-                <li key={s.id}>
-                  <span className="small">
-                    Made {fmtDateTime(s.createdAt)} · expires {fmtDateTime(s.expiresAt)}
-                  </span>
-                  <button type="button" className="link-btn link-danger" onClick={() => revoke(s.id)}>
-                    Revoke
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-        {!link ? (
-          <>
-            <div className="seg-group" role="radiogroup" aria-label="Link expires after">
-              {([1, 7, 14, 30] as const).map((d) => (
-                <button key={d} type="button" role="radio" aria-checked={days === d} className="seg" onClick={() => setDays(d)}>
-                  {d === 1 ? '1 day' : `${d} days`}
+    <div className="run-menu no-print" ref={ref}>
+      <button type="button" className="run-menu-btn" aria-haspopup="true" aria-expanded={open} aria-label="More actions" onClick={() => setOpen((v) => !v)}>
+        …
+      </button>
+      {open && (
+        <div className="run-menu-pop" role="menu">
+          <PdfButton d={d} firstName={firstName(d.athlete.name)} insight={insight} keypointsUrl={d.hasKeypoints ? `/api/analyses/${encodeURIComponent(d.id)}/keypoints` : null} apiBase={`/api/analyses/${encodeURIComponent(d.id)}`} />
+          {!confirm ? (
+            <button type="button" className="btn btn-danger" role="menuitem" onClick={() => setConfirm(true)}>
+              Delete analysis…
+            </button>
+          ) : (
+            <div className="stack-2">
+              <span className="small">Delete this run, its stills and keypoints? Share links stop working.</span>
+              <div className="row">
+                <button type="button" className="btn btn-danger" onClick={() => void onDelete()}>
+                  Delete
                 </button>
-              ))}
+                <button type="button" className="btn btn-quiet" onClick={() => setConfirm(false)}>
+                  Keep it
+                </button>
+              </div>
             </div>
-            {err && <p className="error-text">{err}</p>}
-            <div className="row">
-              <button type="button" className="btn btn-primary" onClick={create} disabled={busy}>
-                {busy ? 'Creating…' : 'Create link'}
-              </button>
-              <button type="button" className="btn btn-quiet" onClick={onClose}>
-                Cancel
-              </button>
-            </div>
-          </>
-        ) : (
-          <>
-            <div className="secret" aria-label="Share link">
-              {link.url}
-            </div>
-            <span className="small">Expires {fmtDateTime(link.expiresAt)}.</span>
-            <div className="row" aria-live="polite">
-              <button type="button" className="btn btn-primary" onClick={copy}>
-                {copied ? 'Copied' : 'Copy link'}
-              </button>
-              <button type="button" className="btn btn-quiet" onClick={onClose}>
-                Done
-              </button>
-            </div>
-          </>
-        )}
-      </div>
-    </dialog>
+          )}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -131,54 +82,75 @@ export function ReportPage() {
   const detail = useAsync(() => api.analysis(id), [id]);
   const d = detail.data;
   const history = useAsync(() => (d ? api.athleteAnalyses(d.athleteId) : Promise.resolve([])), [d?.athleteId]);
-  useDocumentTitle(d ? `${d.athlete.name} · ${d.view}-view analysis` : 'Report');
+  useDocumentTitle(d ? `${firstName(d.athlete.name)} · run ${fmtDate(d.createdAt)}` : 'Run report');
   const [insight, setInsight] = useState<InsightRecord | null>(null);
   const [insightLoading, setInsightLoading] = useState(false);
   const [insightError, setInsightError] = useState<string | null>(null);
   const [shareOpen, setShareOpen] = useState(false);
-  const [confirmDelete, setConfirmDelete] = useState(false);
   const requested = useRef<string | null>(null);
+  const { kp, err: kpError } = useKeypoints(d?.hasKeypoints ? `/api/analyses/${encodeURIComponent(id)}/keypoints` : null);
 
-  const loadInsight = useCallback(async (regenerate = false) => {
-    setInsightLoading(true);
-    setInsightError(null);
-    try {
-      setInsight(await api.insights(id, regenerate));
-    } catch (e) {
-      setInsightError(errorMessage(e));
-    } finally {
-      setInsightLoading(false);
-    }
-  }, [id]);
+  const loadInsight = useCallback(
+    async (regenerate = false) => {
+      setInsightLoading(true);
+      setInsightError(null);
+      try {
+        setInsight(await api.insights(id, regenerate));
+      } catch (e) {
+        setInsightError(errorMessage(e));
+      } finally {
+        setInsightLoading(false);
+      }
+    },
+    [id],
+  );
 
   useEffect(() => {
     if (!d) return;
     if (d.insight) setInsight(d.insight);
     else if (requested.current !== d.id) {
       requested.current = d.id;
-      loadInsight();
+      void loadInsight();
     }
   }, [d, loadInsight]);
 
-  if (detail.loading && !d) return <main className="page" id="main"><Loading label="Loading the report" /></main>;
+  if (detail.loading && !d)
+    return (
+      <main className="page" id="main">
+        <Loading label="Loading the run" />
+      </main>
+    );
   if (detail.error || !d)
     return (
       <main className="page" id="main">
-        <ErrorState message={detail.error ?? 'Report not found.'} onRetry={detail.reload} />
-        <Link to="/athletes">Back to athletes</Link>
+        <ErrorState message={detail.error ?? 'Run not found.'} onRetry={detail.reload} />
+        <Link to="/athletes" className="btn">
+          Back to athletes
+        </Link>
       </main>
     );
 
   const otherView = (history.data ?? []).find((h) => h.view !== d.view);
-  const remove = async () => {
-    await api.deleteAnalysis(d.id);
-    nav(`/athletes/${d.athleteId}`, { replace: true });
+  const q = QUALITY[d.qualityOverall];
+  const warnings = d.quality.checks.filter((c) => c.status !== 'pass').map((c) => c.message);
+  const ctx: RunCtx = {
+    d,
+    insight,
+    insightLoading,
+    insightError,
+    loadInsight: (r) => void loadInsight(r),
+    kp,
+    kpError,
+    history: history.data ?? [],
+    openShare: () => setShareOpen(true),
   };
+  const base = `/analyses/${encodeURIComponent(d.id)}`;
 
   return (
     <>
       <MobileBar
         back={`/athletes/${d.athleteId}`}
+        backLabel={`Back to ${firstName(d.athlete.name)}`}
         title={d.athlete.name}
         action={
           <button type="button" className="btn btn-quiet" onClick={() => setShareOpen(true)}>
@@ -186,74 +158,58 @@ export function ReportPage() {
           </button>
         }
       />
-      <main className="page" id="main">
-        <ReportHeader
-          d={d}
-          title={`${d.view === 'side' ? 'Side' : 'Back'}-view analysis`}
-          crumb={
-            <>
-              <Link to="/athletes">Athletes</Link> / <Link to={`/athletes/${d.athleteId}`}>{d.athlete.name}</Link>
-            </>
-          }
-          actions={
+      <main className="page run-page" id="main">
+        <header className="run-head">
+          <span className="small no-mobile">
+            <Link to="/athletes">Athletes</Link> / <Link to={`/athletes/${d.athleteId}`}>{d.athlete.name}</Link>
+          </span>
+          <div className="run-meta">
+            <span className="mono">
+              {fmtDateTime(d.createdAt)} · {d.view} view · {d.surface}
+              {d.speedKmh ? ` ${d.speedKmh} km/h` : ''}
+            </span>
+            {otherView && (
+              <Link to={`/analyses/${otherView.id}/summary`} className="run-view-switch">
+                {otherView.view === 'side' ? 'Side view' : 'Back view'} · {fmtDate(otherView.createdAt)}
+              </Link>
+            )}
+          </div>
+          <div className="run-title-row">
+            <h1 className="page-title">Run report</h1>
             <div className="row no-print">
               <button type="button" className="btn no-mobile" onClick={() => setShareOpen(true)}>
-                Share report
+                Share
               </button>
-              <PdfButton d={d} firstName={firstName(d.athlete.name)} insight={insight} keypointsUrl={d.hasKeypoints ? `/api/analyses/${encodeURIComponent(d.id)}/keypoints` : null}
-                apiBase={`/api/analyses/${encodeURIComponent(d.id)}`}
+              <RunMenu
+                ctx={ctx}
+                onDelete={async () => {
+                  await api.deleteAnalysis(d.id);
+                  nav(`/athletes/${d.athleteId}`, { replace: true });
+                }}
               />
             </div>
-          }
+          </div>
+          <Status tone={q.tone} label={`${q.word} · ${d.strideCount} strides`} />
+        </header>
+        {d.qualityOverall !== 'good' && warnings.length > 0 && (
+          <div className="run-strip" role="note">
+            {warnings.map((w) => (
+              <p key={w}>{w}</p>
+            ))}
+          </div>
+        )}
+        <TabBar
+          ariaLabel="Run sections"
+          items={[
+            { label: 'Summary', to: `${base}/summary` },
+            { label: 'Measures', to: `${base}/measures` },
+            { label: 'Video', to: `${base}/video` },
+            { label: 'Drills', to: `${base}/drills` },
+          ]}
         />
-        <nav className="row no-print view-switch" aria-label="Camera view">
-          <span className="seg seg-current" aria-current="page">
-            {d.view === 'side' ? 'Side view' : 'Back view'}
-          </span>
-          {otherView ? (
-            <Link to={`/analyses/${otherView.id}`} className="seg">
-              {otherView.view === 'side' ? 'Side view' : 'Back view'} · {fmtDate(otherView.createdAt)}
-            </Link>
-          ) : (
-            <Link to={`/analyse?athlete=${d.athleteId}`} className="small">
-              Add a {d.view === 'side' ? 'back' : 'side'}-view analysis
-            </Link>
-          )}
-        </nav>
-        <ReportBody
-          d={d}
-          keypointsUrl={d.hasKeypoints ? `/api/analyses/${encodeURIComponent(d.id)}/keypoints` : null}
-          videoUrl={d.hasVideo ? `/api/analyses/${encodeURIComponent(d.id)}/video` : null}
-          insight={insight}
-          insightLoading={insightLoading}
-          insightError={insightError}
-          onRetryInsight={() => loadInsight()}
-          onTryAi={() => loadInsight(true)}
-          metricHref={(k) => `/analyses/${d.id}/metric/${k}`}
-          athleteFirst={firstName(d.athlete.name)}
-        />
-        <section className="card card-gap no-print" aria-labelledby="del-h">
-          <h2 id="del-h" className="label">
-            Remove this analysis
-          </h2>
-          {!confirmDelete ? (
-            <div>
-              <button type="button" className="btn btn-danger" onClick={() => setConfirmDelete(true)}>
-                Delete analysis…
-              </button>
-            </div>
-          ) : (
-            <div className="row">
-              <span>Delete this analysis, its keyframes and keypoints? Share links stop working.</span>
-              <button type="button" className="btn btn-danger" onClick={remove}>
-                Delete
-              </button>
-              <button type="button" className="btn btn-quiet" onClick={() => setConfirmDelete(false)}>
-                Keep it
-              </button>
-            </div>
-          )}
-        </section>
+        <div className="run-body">
+          <Outlet context={ctx} />
+        </div>
       </main>
       <ShareDialog id={d.id} open={shareOpen} onClose={() => setShareOpen(false)} />
     </>

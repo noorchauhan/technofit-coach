@@ -27,7 +27,7 @@ export function MetricPage() {
     return (
       <main className="page" id="main">
         <p>That measure isn’t in this report.</p>
-        <Link to={`/analyses/${id}`}>Back to the report</Link>
+        <Link to={`/analyses/${id}/measures`}>Back to the report</Link>
       </main>
     );
   const [min, max] = scaleDomain(m.value, m.band);
@@ -41,11 +41,11 @@ export function MetricPage() {
 
   return (
     <>
-      <MobileBar back={`/analyses/${id}`} title={`${d.athlete.name} · ${fmtShortDate(d.createdAt)}`} />
+      <MobileBar back={`/analyses/${id}/measures`} backLabel="Back to the measures" title={`${d.athlete.name} · ${fmtShortDate(d.createdAt)}`} />
       <main className="page page-form" id="main">
         <div className="stack-2">
           <span className="small no-mobile">
-            <Link to={`/athletes/${d.athleteId}`}>{d.athlete.name}</Link> / <Link to={`/analyses/${id}`}>Report {fmtShortDate(d.createdAt)}</Link>
+            <Link to={`/athletes/${d.athleteId}`}>{d.athlete.name}</Link> / <Link to={`/analyses/${id}/measures`}>Report {fmtShortDate(d.createdAt)}</Link>
           </span>
           <span className="label">{d.view === 'side' ? 'Side' : 'Back'} view</span>
           <h1 className="page-title">{info.name}</h1>
@@ -131,7 +131,7 @@ export function MetricPage() {
             ))}
           </section>
         )}
-        <Link to={`/analyses/${id}`} className="btn btn-quiet" style={{ alignSelf: 'flex-start' }}>
+        <Link to={`/analyses/${id}/measures`} className="btn btn-quiet" style={{ alignSelf: 'flex-start' }}>
           Back to the report
         </Link>
         <p className="small">Other measures: {d.metrics.filter((x) => x.key !== key).slice(0, 6).map((x, i) => (
