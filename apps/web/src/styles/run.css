@@ -246,3 +246,62 @@
 .shares-panel {
   padding: var(--space-2) 0 var(--space-4);
 }
+
+/* ================= coach home (screen B) ================= */
+.squad-page {
+  gap: var(--space-6);
+}
+.squad-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.squad-head .page-title {
+  margin: 0;
+}
+.squad-head .mono {
+  color: var(--ink-muted);
+}
+.squad .field input[type='search'] {
+  min-height: 48px;
+}
+.squad section .label {
+  display: block;
+  padding-top: var(--space-2);
+}
+.squad-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+@media (max-width: 899px) {
+  .squad-actions .btn {
+    flex: 1 1 100%;
+    justify-content: center;
+  }
+}
+.account-chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  background: var(--paper);
+  color: var(--ink);
+  font: 600 15px/20px var(--font-sans);
+  text-decoration: none;
+}
+.skeleton-row {
+  height: 64px;
+  margin-bottom: var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--line);
+  opacity: 0.6;
+}
+/* the brand in the phone top bar is a link: give it a full touch target */
+.mobilebar .brand {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}

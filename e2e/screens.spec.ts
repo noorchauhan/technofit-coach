@@ -56,7 +56,7 @@ test('capture screens', async ({ page }, info) => {
   await page.getByRole('button', { name: 'Save password' }).click();
   await expect(page).toHaveURL(/\/athletes$/);
   await shot(page, p, '07-athletes-empty');
-  await page.getByRole('link', { name: 'Add athlete' }).first().click();
+  await page.getByRole('link', { name: /^Add (your first )?athlete$/ }).first().click();
   await shot(page, p, '08-athlete-form');
   await page.getByLabel('Name', { exact: true }).fill('Riya Menon');
   await page.getByLabel('Height, cm').fill('165');

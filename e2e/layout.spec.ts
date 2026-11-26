@@ -69,3 +69,32 @@ test('run tabs: summary fits, every tab passes the layout checks', async ({ page
   await expect(page.getByRole('button', { name: 'Compare runs' })).toBeDisabled();
   await expectGoodLayout(page, 'athlete');
 });
+
+test('coach home: 60 athletes, search as you type, groups, layout', async ({ page }, info) => {
+  await coachWithRun(page, `${info.project.name}-sq-${Date.now()}`);
+  // 59 more athletes through the API, with the coach's own session
+  await page.evaluate(async () => {
+    for (let i = 0; i < 59; i++) {
+      await fetch('/api/athletes', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: `Squad Member ${String(i).padStart(2, '0')}`, heightCm: 170, consent: true }),
+      });
+    }
+  });
+  await page.goto('/athletes');
+  await expect(page.getByText('60 in your squad')).toBeVisible();
+  await expect(page.getByRole('radio', { name: /^All 60/ })).toHaveAttribute('aria-checked', 'true');
+  await expect(page.getByRole('region', { name: 'Recently filmed' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Not filmed yet' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Retest due' })).toHaveCount(0); // empty groups are hidden
+  await expectGoodLayout(page, 'athletes (60)');
+  await page.getByLabel('Search athletes').fill('member 07');
+  await expect(page.getByRole('link', { name: /Squad Member 07/ })).toBeVisible();
+  await expect(page.getByRole('link', { name: /Squad Member 08/ })).toHaveCount(0);
+  await page.getByLabel('Search athletes').fill('nobody here');
+  await expect(page.getByText(/No athlete called/)).toBeVisible();
+  await page.getByLabel('Search athletes').fill('');
+  await page.getByRole('radio', { name: /^Not filmed/ }).click();
+  await expect(page.getByRole('region', { name: 'Recently filmed' })).toHaveCount(0);
+});

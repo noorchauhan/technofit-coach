@@ -74,7 +74,7 @@ test('admin to coach to report to share to logout', async ({ page, browser }, in
   await expect(page).toHaveURL(/\/athletes$/);
 
   // add an athlete
-  await page.getByRole('link', { name: 'Add athlete' }).first().click();
+  await page.getByRole('link', { name: /^Add (your first )?athlete$/ }).first().click();
   await page.getByLabel('Name', { exact: true }).fill('Riya Menon');
   await page.getByLabel('Height, cm').fill('172');
   await page.getByRole('button', { name: 'Add athlete' }).click();
