@@ -90,11 +90,15 @@ export function MetricPage() {
           <h2 className="label">How it was measured</h2>
           <p className="small">{info.how}</p>
           <dl className="facts">
-            <dt>Steps used</dt>
-            <dd>{m.perStride.length || d.strideCount * 2}</dd>
+            {/* one word for one thing: a stride is a full left-right cycle; each has two foot contacts */}
+            <dt>Strides used</dt>
+            <dd>
+              {d.strideCount} full left–right strides
+              {m.perStride.length > d.strideCount ? ` · ${m.perStride.length} foot contacts measured` : ''}
+            </dd>
             {range && (
               <>
-                <dt>Range across strides</dt>
+                <dt>Range across the run</dt>
                 <dd>
                   {formatValue(key, range[0])} to {formatValue(key, range[1])}
                 </dd>
