@@ -56,7 +56,7 @@ export function AthletePage() {
                   </Link>
                 }
               >
-                Film 8 to 15 seconds of steady running from the side. The video is analysed on your device.
+                Film 8 to 15 seconds of steady running from the side.
               </EmptyState>
             )}
             {list.length > 0 && (

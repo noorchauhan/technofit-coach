@@ -141,3 +141,10 @@
 - Installable app: manifest, icons, iOS tags, service worker with offline shell, and an install card for Android and iPhone.
 - Checked the production build with Chrome's installability API (no errors) and an offline reload.
 - 189 unit tests and 4 e2e tests pass. Typecheck and lint are clean.
+
+## Processing screen redesign (2026-11-27)
+
+- New processing screen with steps, a weighted progress bar, time left, wake lock, a background-return note, a leave guard, upload progress and a ready state.
+- Device and browser wording removed from all screens. Friendly error messages.
+- Checked at 412 px for each step: getting ready, tracking, measuring, storing the video, done.
+- 189 unit tests and 4 e2e tests pass. Typecheck and lint are clean.

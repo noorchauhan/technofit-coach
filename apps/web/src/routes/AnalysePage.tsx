@@ -5,12 +5,24 @@ import type { Band } from '@stridewise/biomech';
 import { api, errorMessage } from '../api/client';
 import { MobileBar } from '../components/Layout';
 import { ErrorState, Field, Loading, Notice, Segmented, SelectField } from '../components/ui';
-import { FilmingGuide, ProgressPanel, QualityChecks } from '../components/analyse';
+import { FilmingGuide, ProgressPanel, QualityChecks, type AfterStage } from '../components/analyse';
 import { runAnalysis, type LiveFrame, type Progress, type RunOutput } from '../engine/run';
 import { useAsync, useDocumentTitle } from '../lib/useAsync';
 
 type Source = { kind: 'video'; file: File } | { kind: 'keypoints'; file: KeypointsFile; name: string };
-type Stage = 'setup' | 'running' | 'blocked' | 'saving' | 'save-error';
+type Stage = 'setup' | 'running' | 'blocked' | 'saving' | 'uploading' | 'done' | 'save-error';
+
+/** Engine and decoder errors are technical; say what happened and what to do instead. Detail goes to the console. */
+function friendlyRunError(e: unknown): string {
+  const raw = e instanceof Error ? e.message : String(e);
+  console.warn('[analysis]', raw);
+  if (/codec|decode|samples|video track|read the video|frames decoded|Timed out waiting/i.test(raw))
+    return 'This video couldn’t be read. Try an MP4 or MOV straight from the phone camera, 8 to 15 seconds long.';
+  if (/not installed on this server/i.test(raw)) return 'Analysis isn’t available right now. Ask your admin to check the setup.';
+  if (/pose|worker|took too long|stopped responding|memory/i.test(raw))
+    return 'The analysis stopped before it finished. Close other apps and try again. On an older phone, set Detail to “Faster”.';
+  return 'Something went wrong during the analysis. Try again.';
+}
 
 export default function AnalysePage() {
   useDocumentTitle('New analysis');
@@ -33,6 +45,18 @@ export default function AnalysePage() {
   const [output, setOutput] = useState<RunOutput | null>(null);
   const [runError, setRunError] = useState<string | null>(null);
   const [over, setOver] = useState(false);
+  const [uploadPct, setUploadPct] = useState(0);
+  const busy = stage === 'running' || stage === 'saving' || stage === 'uploading' || stage === 'done';
+  // leaving mid-analysis loses the work: ask first (browsers show their own wording)
+  useEffect(() => {
+    if (!busy || stage === 'done') return;
+    const warn = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [busy, stage]);
   const abortRef = useRef<AbortController | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const recordInput = useRef<HTMLInputElement>(null);
@@ -119,7 +143,7 @@ export default function AnalysePage() {
         setStage('setup');
         return;
       }
-      setRunError(errorMessage(e));
+      setRunError(friendlyRunError(e));
       setStage('setup');
     }
   };
@@ -139,12 +163,17 @@ export default function AnalysePage() {
         keepVideo: keepVideo && source?.kind === 'video',
       });
       if (keepVideo && source?.kind === 'video') {
+        setStage('uploading');
+        setUploadPct(0);
         try {
-          await api.uploadVideo(detail.id, source.file);
+          await api.uploadVideo(detail.id, source.file, setUploadPct);
         } catch (e) {
-          console.warn(e);
+          console.warn(e); // the report is saved; it simply opens without the video
         }
       }
+      // a short "Report ready" beat, then the report
+      setStage('done');
+      await new Promise((r) => setTimeout(r, 700));
       nav(`/analyses/${detail.id}`, { replace: true });
     } catch (e) {
       setRunError(errorMessage(e));
@@ -183,10 +212,24 @@ export default function AnalysePage() {
         <h1 className="page-title">New analysis</h1>
         <div className="split">
           <div className="stack">
-            {(stage === 'running' || stage === 'saving' || stage === 'blocked' || stage === 'save-error') && (
-              <ProgressPanel progress={progress} live={live} fileName={sourceName} onCancel={stage === 'running' ? () => abortRef.current?.abort() : undefined} />
+            {(busy || stage === 'blocked' || stage === 'save-error') && (
+              <ProgressPanel
+                progress={progress}
+                live={live}
+                fileName={sourceName}
+                onCancel={stage === 'running' ? () => abortRef.current?.abort() : undefined}
+                withUpload={keepVideo && source?.kind === 'video'}
+                after={
+                  (stage === 'saving' || stage === 'save-error'
+                    ? { stage: 'saving' }
+                    : stage === 'uploading'
+                      ? { stage: 'uploading', pct: uploadPct }
+                      : stage === 'done'
+                        ? { stage: 'done' }
+                        : null) as AfterStage | null
+                }
+              />
             )}
-            {stage === 'saving' && <Loading label="Saving the report" />}
             {stage === 'blocked' && output && (
               <Notice kind="error">
                 <div className="stack-2">
@@ -284,13 +327,13 @@ export default function AnalysePage() {
                         {source ? 'Choose a different video' : 'Choose video'}
                       </button>
                       <button type="button" className="btn" onClick={() => recordInput.current?.click()}>
-                        Record with this device
+                        Record a video
                       </button>
                     </div>
                     <input ref={fileInput} type="file" accept="video/*,.mov,.mp4,.m4v" hidden onChange={(e) => pickFile(e.target.files?.[0])} data-testid="video-input" />
                     <input ref={recordInput} type="file" accept="video/*" capture="environment" hidden onChange={(e) => pickFile(e.target.files?.[0])} />
                     <input ref={kpInput} type="file" accept="application/json,.json" hidden onChange={(e) => pickKeypoints(e.target.files?.[0])} data-testid="keypoints-input" />
-                    <span className="small">MP4 or MOV, 8 to 15 seconds. Only the first 20 seconds are analysed. The video is analysed on this device and is not uploaded.</span>
+                    <span className="small">MP4 or MOV, 8 to 15 seconds. Only the first 20 seconds are analysed.</span>
                     <button type="button" className="link-btn small" onClick={() => kpInput.current?.click()}>
                       Or import a keypoints file from the lab
                     </button>
@@ -305,11 +348,11 @@ export default function AnalysePage() {
                     <span>
                       Keep the video with this report
                       <br />
-                      <span className="small">Off by default. When on, the video is uploaded and stored with the report so you can scrub through it later.</span>
+                      <span className="small">Off by default. When on, the video is stored with the report so you can play it back and scrub through it later.</span>
                     </span>
                   </label>
                   <Segmented
-                    label="Pose model"
+                    label="Detail"
                     value={model}
                     onChange={setModel}
                     options={[
@@ -328,7 +371,7 @@ export default function AnalysePage() {
             )}
           </div>
           <aside className="stack">
-            <FilmingGuide view={view} />
+            {!busy && <FilmingGuide view={view} />}
             <QualityChecks checks={checks} pending={stage === 'running' || !checks} />
           </aside>
         </div>

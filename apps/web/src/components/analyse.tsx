@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { QualityCheck } from '@stridewise/biomech';
 import type { LiveFrame, Progress } from '../engine/run';
 import { clearStage, drawSkeleton, nearSideOf } from '../lib/draw';
@@ -99,23 +99,107 @@ export function QualityChecks({ checks, pending }: { checks: QualityCheck[] | nu
   );
 }
 
-/** Dark processing stage with the live skeleton, percentage and progress bar. */
+/** Where the run is after the measuring part: saving the report, storing the video, done. */
+export type AfterStage = { stage: 'saving' } | { stage: 'uploading'; pct: number } | { stage: 'done' };
+
+type StepKey = 'prepare' | 'track' | 'measure' | 'moments' | 'save' | 'upload';
+const STEP_TEXT: Record<StepKey, string> = {
+  prepare: 'Getting ready',
+  track: 'Tracking the runner',
+  measure: 'Measuring the stride',
+  moments: 'Picking the key moments',
+  save: 'Building the report',
+  upload: 'Storing the video',
+};
+// share of the bar each step gets; tracking every frame is most of the work
+const WEIGHT: Record<StepKey, number> = { prepare: 4, track: 70, measure: 8, moments: 4, save: 8, upload: 6 };
+
+const TIPS = [
+  'Cadence counts every step, both feet, over the whole clip.',
+  'Foot strike looks at how each foot meets the ground: heel, middle or front.',
+  'Knee bend at landing shows how softly each step is absorbed.',
+  'Vertical oscillation is how much you bounce up and down with each stride.',
+  'Six or more steady strides give the most reliable numbers.',
+  'Every measure comes with a confidence, so you know how far to trust it.',
+];
+
+/** Keeps the phone screen on while work is running, where the browser allows it. */
+function useWakeLock(active: boolean) {
+  const [held, setHeld] = useState(false);
+  useEffect(() => {
+    if (!active || !('wakeLock' in navigator)) return;
+    let lock: { release: () => Promise<void> } | null = null;
+    let gone = false;
+    const take = async () => {
+      try {
+        lock = await (navigator as Navigator & { wakeLock: { request: (t: 'screen') => Promise<{ release: () => Promise<void> }> } }).wakeLock.request('screen');
+        if (!gone) setHeld(true);
+      } catch {
+        if (!gone) setHeld(false);
+      }
+    };
+    void take();
+    // the lock drops when the app is hidden; take it again on return
+    const onVis = () => document.visibilityState === 'visible' && void take();
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      gone = true;
+      document.removeEventListener('visibilitychange', onVis);
+      void lock?.release().catch(() => {});
+      setHeld(false);
+    };
+  }, [active]);
+  return held;
+}
+
+/** True for a few seconds after the app comes back from the background during the run. */
+function useBackFromBackground(active: boolean) {
+  const [back, setBack] = useState(false);
+  useEffect(() => {
+    if (!active) return;
+    let hiddenAt = 0;
+    let t = 0;
+    const onVis = () => {
+      if (document.visibilityState === 'hidden') hiddenAt = Date.now();
+      else if (hiddenAt && Date.now() - hiddenAt > 1500) {
+        setBack(true);
+        window.clearTimeout(t);
+        t = window.setTimeout(() => setBack(false), 7000);
+      }
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      document.removeEventListener('visibilitychange', onVis);
+      window.clearTimeout(t);
+    };
+  }, [active]);
+  return back;
+}
+
+/**
+ * The processing screen: live preview with the overlay, one overall progress bar, the steps of the run
+ * and what each is doing, an estimate of time left, and a rotating "what we measure" line.
+ */
 export function ProgressPanel({
   progress,
   live,
   fileName,
   onCancel,
+  after,
+  withUpload = false,
 }: {
   progress: Progress | null;
   live: LiveFrame | null;
   fileName?: string;
   onCancel?: () => void;
+  after?: AfterStage | null;
+  withUpload?: boolean;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const shown = useRef<ImageBitmap | null>(null);
   // leg visibility over the frames seen so far decides which side faces the camera (drawn bright)
   const seen = useRef<NonNullable<LiveFrame['pts']>[]>([]);
-  // display smoothing for the preview (light exponential blend); preview frames are sparse, so no foot path here
+  // display smoothing for the preview (light exponential blend)
   const smooth = useRef<NonNullable<LiveFrame['pts']> | null>(null);
   // Release a preview frame only when the next one replaces it (or on unmount). Closing it right after
   // drawing broke redraws: this effect re-runs on progress updates, and a closed bitmap cannot be drawn.
@@ -131,6 +215,25 @@ export function ProgressPanel({
     },
     [],
   );
+
+  // ----- which step, and how far along -----
+  const steps: StepKey[] = ['prepare', 'track', 'measure', 'moments', 'save', ...(withUpload ? (['upload'] as const) : [])];
+  const activeKey: StepKey | 'done' =
+    after?.stage === 'done'
+      ? 'done'
+      : after?.stage === 'uploading'
+        ? 'upload'
+        : after?.stage === 'saving' || progress?.phase === 'done'
+          ? 'save'
+          : progress?.phase === 'stills'
+            ? 'moments'
+            : progress?.phase === 'measuring'
+              ? 'measure'
+              : progress?.phase === 'decoding'
+                ? 'track'
+                : 'prepare';
+  const activeIdx = activeKey === 'done' ? steps.length : steps.indexOf(activeKey);
+
   useEffect(() => {
     const c = canvasRef.current;
     if (!c || !live) return;
@@ -151,56 +254,165 @@ export function ProgressPanel({
       pts = pts.map((p, i) => (p.v >= 0.3 && prev[i].v >= 0.3 ? { x: p.x * 0.65 + prev[i].x * 0.35, y: p.y * 0.65 + prev[i].y * 0.35, v: p.v } : p));
     }
     smooth.current = pts;
-    drawSkeleton(ctx, pts, {
-      nearSide: near,
-      annotateKnee: near,
-      live: true,
-      label: progress?.total ? `frame ${live.index + 1} of ${progress.total}` : `frame ${live.index + 1}`,
-    });
-  }, [live, progress?.total]);
+    drawSkeleton(ctx, pts, { nearSide: near, annotateKnee: near, live: activeKey === 'track', label: activeKey === 'track' ? 'Tracking' : undefined });
+    // the live tag shows only while frames are being tracked
+  }, [live, activeKey]);
 
-  const pct = progress?.total ? Math.min(100, Math.round((progress.frame / progress.total) * 100)) : progress?.phase === 'done' ? 100 : 0;
-  const phaseText =
-    progress?.phase === 'loading-model'
-      ? 'Loading the pose model. The first time can take a few seconds.'
-      : progress?.phase === 'measuring'
-        ? 'Working out foot strikes and angles.'
-        : progress?.phase === 'stills'
-          ? 'Saving the key moments.'
-          : 'Finding joints in each frame. Foot strikes and angles come next, then the report opens.';
+  // steps without a frame count creep forward slowly (never past 90% of the step), so the bar never looks stuck
+  const [creep, setCreep] = useState(0);
+  useEffect(() => {
+    setCreep(0);
+    if (activeKey === 'track' || activeKey === 'upload' || activeKey === 'done') return;
+    const t0 = performance.now();
+    const id = window.setInterval(() => setCreep(0.9 * (1 - Math.exp(-(performance.now() - t0) / 2500))), 200);
+    return () => window.clearInterval(id);
+  }, [activeKey]);
+  const within =
+    activeKey === 'track' && progress?.total ? Math.min(1, progress.frame / progress.total) : activeKey === 'upload' && after?.stage === 'uploading' ? after.pct / 100 : creep;
+  const total = steps.reduce((a, s) => a + WEIGHT[s], 0);
+  const doneW = steps.slice(0, Math.max(0, activeIdx)).reduce((a, s) => a + WEIGHT[s], 0);
+  const pct = activeKey === 'done' ? 100 : Math.min(99, Math.round(((doneW + (activeIdx >= 0 && activeIdx < steps.length ? WEIGHT[steps[activeIdx]] * within : 0)) / total) * 100));
+  const running = activeKey !== 'done';
+
+  // the tab title carries the progress, so it is visible from other tabs too
+  useEffect(() => {
+    const prev = document.title;
+    document.title = running ? `${pct}% · Analysing · Stridewise` : 'Report ready · Stridewise';
+    return () => {
+      document.title = prev;
+    };
+  }, [pct, running]);
+
+  const awake = useWakeLock(running);
+  const back = useBackFromBackground(running);
+  const [tip, setTip] = useState(0);
+  useEffect(() => {
+    if (!running) return;
+    const id = window.setInterval(() => setTip((i) => (i + 1) % TIPS.length), 7000);
+    return () => window.clearInterval(id);
+  }, [running]);
+
+  const detail = (k: StepKey, state: 'done' | 'active' | 'todo') => {
+    if (k === 'track' && state === 'active' && progress?.total) return `frame ${progress.frame} of ${progress.total}`;
+    if (k === 'track' && state === 'done' && progress?.total) return `${progress.total} frames`;
+    if (k === 'upload' && state === 'active' && after?.stage === 'uploading') return `${after.pct}%`;
+    if (k === 'prepare' && state === 'active') return 'Opening the video';
+    if (k === 'measure' && state === 'active') return 'Foot strikes, angles and timing';
+    if (k === 'moments' && state === 'active') return 'Foot strike, midstance and toe-off';
+    if (k === 'save' && state === 'active') return 'Saving the measurements';
+    return '';
+  };
+  const eta =
+    activeKey === 'track'
+      ? progress?.etaS != null && progress.etaS > 0.5
+        ? `About ${Math.max(1, Math.round(progress.etaS))} s left`
+        : 'Working out the time left'
+      : activeKey === 'prepare'
+        ? 'A few seconds'
+        : activeKey === 'upload' && after?.stage === 'uploading'
+          ? `${after.pct}% stored`
+          : running
+            ? 'Almost there'
+            : '';
+  const heading = activeKey === 'done' ? 'Report ready' : STEP_TEXT[activeKey];
+
   return (
-    <section className="stage" aria-labelledby="proc-h">
+    <section className="stage proc" aria-labelledby="proc-h" aria-busy={running}>
       <div className="row-between">
         <h2 id="proc-h" className="label" style={{ color: 'var(--chalk)' }}>
-          Analysing on this device
+          {running ? 'Analysing the run' : 'Done'}
         </h2>
-        {onCancel && (
+        {onCancel && running && (activeKey === 'prepare' || activeKey === 'track') && (
           <button type="button" className="btn-chip" onClick={onCancel}>
             Cancel
           </button>
         )}
       </div>
-      <div className="stage-canvas-wrap">
+
+      <div className="stage-canvas-wrap proc-preview">
         <canvas ref={canvasRef} width={640} height={360} role="img" aria-label="Video frame with the runner’s joints being tracked" />
+        {!live && (
+          <div className="proc-placeholder" aria-hidden="true">
+            <span className="proc-pulse" />
+            <span>Preparing the preview</span>
+          </div>
+        )}
+        {activeKey === 'done' && (
+          <div className="proc-done" aria-hidden="true">
+            <svg viewBox="0 0 48 48" width="64" height="64">
+              <circle cx="24" cy="24" r="22" />
+              <path d="M14 24.5l7 7 13-14" />
+            </svg>
+          </div>
+        )}
       </div>
-      <div className="row-between">
-        <span className="num" aria-hidden="true">
-          {pct}%
+
+      <div className="proc-head">
+        <span className="proc-pct" aria-hidden="true">
+          {pct}
+          <small>%</small>
         </span>
-        <span className="mono">
-          {progress?.etaS != null && progress.phase === 'decoding' ? `about ${Math.max(1, Math.round(progress.etaS))} s left` : ''}
+        <span className="proc-now">
+          <strong>{heading}</strong>
+          <span className="mono">{eta}</span>
         </span>
       </div>
-      <div className="progress" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label="Analysis progress">
-        <div style={{ width: `${pct}%` }} />
+      <div
+        className="proc-bar"
+        data-running={running}
+        role="progressbar"
+        aria-valuenow={pct}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuetext={`${pct}%, ${heading}`}
+        aria-label="Analysis progress"
+      >
+        <div className="proc-fill" style={{ transform: `scaleX(${pct / 100})` }} />
+        {steps.slice(0, -1).map((s, i) => {
+          const at = (steps.slice(0, i + 1).reduce((a, k) => a + WEIGHT[k], 0) / total) * 100;
+          return <span key={s} className="proc-tick" style={{ left: `${at}%` }} />;
+        })}
       </div>
-      <p className="mono">
-        {progress?.total ? `frame ${progress.frame} of ${progress.total}` : ''}
-        {fileName ? ` · ${fileName}` : ''}
-        {progress?.fps ? ` · ${Math.round(progress.fps)} fps` : ''}
+
+      <ol className="proc-steps" aria-label="Steps">
+        {steps.map((k, i) => {
+          const state = i < activeIdx ? 'done' : i === activeIdx ? 'active' : 'todo';
+          return (
+            <li key={k} data-state={state} aria-current={state === 'active' ? 'step' : undefined}>
+              <span className="proc-mark" aria-hidden="true">
+                {state === 'done' && (
+                  <svg viewBox="0 0 16 16" width="12" height="12">
+                    <path d="M3.5 8.5l3 3 6-7" />
+                  </svg>
+                )}
+              </span>
+              <span className="proc-step-text">
+                <span>{STEP_TEXT[k]}</span>
+                <span className="mono">{detail(k, state)}</span>
+              </span>
+              <span className="visually-hidden">{state === 'done' ? ', done' : state === 'active' ? ', in progress' : ', waiting'}</span>
+            </li>
+          );
+        })}
+      </ol>
+
+      {back && running && (
+        <p className="proc-note" role="status">
+          Welcome back. The analysis slows down while the app is in the background; it has carried on from where it was.
+        </p>
+      )}
+      {running && (
+        <p className="proc-tip" aria-live="off">
+          <span className="label">While you wait</span>
+          <span key={tip} className="proc-tip-text">
+            {TIPS[tip]}
+          </span>
+        </p>
+      )}
+      <p className="mono proc-foot">
+        {fileName ? `${fileName} · ` : ''}
+        {running ? (awake ? 'The screen stays on until it’s done.' : 'Keep the app open and the screen on until it’s done.') : 'Opening the report…'}
       </p>
-      <p>{phaseText}</p>
-      <p className="mono">Keep this tab open. The video stays on this device; only the measurements are saved.</p>
     </section>
   );
 }

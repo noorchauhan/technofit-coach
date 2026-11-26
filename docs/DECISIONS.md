@@ -216,3 +216,31 @@ The project owner asked for a system built from Ochy's published techniques and 
   - Chrome reports no installability errors on the production build.
   - Offline, the app opens to its shell; only the live session call needs the network.
   - Install and the service worker need HTTPS (or localhost), so plain `http://<LAN IP>` won't offer install. The Oracle deployment is HTTPS.
+
+## Processing screen and wording (2026-11-27)
+
+- **Wording.** User-facing copy no longer says where the analysis runs. Removed: "Analysing on this device", "The video stays on this device", "analysed on this device / in your browser / on your device", and "Record with this device". The "Pose model" option is now "Detail".
+  - Technical errors from the decoder or pose worker are mapped to plain messages that say what to do. The raw message goes to the console.
+- **One processing flow, one screen.** Steps:
+  1. Getting ready
+  2. Tracking the runner
+  3. Measuring the stride
+  4. Picking the key moments
+  5. Building the report
+  6. Storing the video (only when "keep video" is on)
+  7. Report ready
+- **How the screen behaves:**
+  - One overall bar, weighted by how long each step takes. The fill is transform-only, for smoothness. A sheen runs only while working. Step boundaries are marked.
+  - A large percentage and an honest time line: seconds left while tracking, "A few seconds" while getting ready, "Almost there" near the end.
+  - Steps without a frame count creep forward (capped at 90% of the step), so the bar never looks stuck.
+  - The step list shows done, active (spinner) and waiting.
+  - A rotating "While you wait" line explains what is measured.
+  - The video upload reports real progress (XHR upload events).
+  - A brief "Report ready" check, then the report opens.
+- **Managing the process:**
+  - Screen Wake Lock while running, taken again after returning to the app.
+  - A "Welcome back" note if the app was in the background, where browsers slow the work down.
+  - `beforeunload` confirmation while running.
+  - Progress shown in the tab title.
+  - Cancel offered only while it can still stop the work.
+  - Reduced motion: no sheen, pulse or slide.

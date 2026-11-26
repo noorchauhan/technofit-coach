@@ -1487,3 +1487,233 @@ details summary {
     margin: var(--space-4) var(--space-10) 0;
   }
 }
+
+/* ---------- processing screen ---------- */
+.proc {
+  gap: var(--space-4);
+}
+.proc-preview {
+  position: relative;
+}
+.proc-placeholder {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  color: var(--ink-muted);
+  font: var(--text-data);
+}
+.proc-pulse {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 2px solid var(--volt);
+  opacity: 0.6;
+  animation: proc-pulse 1.4s cubic-bezier(0.23, 1, 0.32, 1) infinite;
+}
+@keyframes proc-pulse {
+  0% { transform: scale(0.8); opacity: 0.7; }
+  100% { transform: scale(1.25); opacity: 0; }
+}
+.proc-done {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--ink) 55%, transparent);
+  animation: proc-fade 240ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+.proc-done circle {
+  fill: var(--volt);
+}
+.proc-done path {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 32;
+  stroke-dashoffset: 32;
+  animation: proc-check 360ms 120ms cubic-bezier(0.23, 1, 0.32, 1) forwards;
+}
+@keyframes proc-check {
+  to { stroke-dashoffset: 0; }
+}
+@keyframes proc-fade {
+  from { opacity: 0; }
+}
+
+.proc-head {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-4);
+}
+.proc-pct {
+  font: var(--text-display);
+  color: var(--chalk);
+  min-width: 2.6ch;
+}
+.proc-pct small {
+  font: var(--text-heading);
+  color: var(--volt);
+  margin-left: 2px;
+}
+.proc-now {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-bottom: 8px;
+  min-width: 0;
+}
+.proc-now strong {
+  font: var(--text-heading);
+  color: var(--chalk);
+}
+.proc-now .mono {
+  color: color-mix(in srgb, var(--chalk) 70%, transparent);
+}
+
+/* one overall bar; transform-only fill so it stays smooth while the page is busy */
+.proc-bar {
+  position: relative;
+  height: 10px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--chalk) 14%, transparent);
+  overflow: hidden;
+}
+.proc-fill {
+  position: absolute;
+  inset: 0;
+  overflow: hidden; /* the sheen stays inside the filled part */
+  background: var(--volt);
+  border-radius: var(--radius-pill);
+  transform-origin: left center;
+  transition: transform 400ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+.proc-bar[data-running='true'] .proc-fill::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent 0%, color-mix(in srgb, var(--paper) 55%, transparent) 50%, transparent 100%);
+  transform: translateX(-100%);
+  animation: proc-sheen 1.8s linear infinite;
+}
+@keyframes proc-sheen {
+  to { transform: translateX(100%); }
+}
+.proc-tick {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--ink);
+  opacity: 0.55;
+}
+
+.proc-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+.proc-steps li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  color: color-mix(in srgb, var(--chalk) 45%, transparent);
+  transition: color 200ms ease;
+}
+.proc-steps li[data-state='active'],
+.proc-steps li[data-state='done'] {
+  color: var(--chalk);
+}
+.proc-step-text {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px var(--space-2);
+  min-width: 0;
+}
+.proc-step-text > span:first-child {
+  font: 600 15px/20px var(--font-sans);
+}
+.proc-step-text .mono {
+  color: color-mix(in srgb, var(--chalk) 65%, transparent);
+  font-size: 13px;
+}
+.proc-mark {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 2px solid color-mix(in srgb, var(--chalk) 35%, transparent);
+  display: grid;
+  place-items: center;
+}
+.proc-steps li[data-state='done'] .proc-mark {
+  background: var(--volt);
+  border-color: var(--volt);
+}
+.proc-mark svg path {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.proc-steps li[data-state='active'] .proc-mark {
+  border-color: color-mix(in srgb, var(--volt) 30%, transparent);
+  border-top-color: var(--volt);
+  animation: proc-spin 0.8s linear infinite;
+}
+@keyframes proc-spin {
+  to { transform: rotate(360deg); }
+}
+
+.proc-note {
+  margin: 0;
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid var(--volt);
+  border-radius: var(--radius-sm);
+  color: var(--chalk);
+  font: var(--text-body);
+  font-size: 15px;
+}
+.proc-tip {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding-top: var(--space-4);
+  border-top: 1px solid color-mix(in srgb, var(--chalk) 14%, transparent);
+}
+.proc-tip .label {
+  color: var(--volt);
+}
+.proc-tip-text {
+  color: var(--chalk);
+  animation: proc-tip-in 400ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+@keyframes proc-tip-in {
+  from { opacity: 0; transform: translateY(4px); }
+}
+.proc-foot {
+  margin: 0;
+  color: color-mix(in srgb, var(--chalk) 60%, transparent);
+  overflow-wrap: anywhere;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .proc-fill { transition: none; }
+  .proc-bar[data-running='true'] .proc-fill::after,
+  .proc-pulse { animation: none; }
+  .proc-steps li[data-state='active'] .proc-mark { animation-duration: 2.4s; }
+  .proc-tip-text,
+  .proc-done,
+  .proc-done path { animation: none; stroke-dashoffset: 0; }
+}

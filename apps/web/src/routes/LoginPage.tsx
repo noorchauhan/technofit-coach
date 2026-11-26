@@ -48,7 +48,7 @@ export function LoginPage() {
           <circle className="sun" cx="400" cy="0" r="80" />
         </svg>
         <span className="brand-word">Stridewise</span>
-        <p>Film a runner, see their form measured in your browser, and get coaching notes you can use at the next session.</p>
+        <p>Film a runner, see their form measured, and get coaching notes you can use at the next session.</p>
       </section>
       <main className="login-main" id="main">
         <form className="login-form" onSubmit={submit} noValidate>

@@ -15,6 +15,7 @@ export default tseslint.config(
       'apps/api/drizzle/**',
       'playwright-report/**',
       'test-results/**',
+      '.scratch/**', // local, untracked experiments
     ],
   },
   js.configs.recommended,

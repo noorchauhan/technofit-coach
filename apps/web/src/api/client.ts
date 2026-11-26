@@ -108,14 +108,19 @@ export const api = {
   share: (id: string, days: 1 | 7 | 14 | 30) =>
     request(`/api/analyses/${encodeURIComponent(id)}/share`, S.createShareResponse, { method: 'POST', body: { days } }),
   sharedReport: (token: string) => request(`/api/share/${encodeURIComponent(token)}`, S.sharedReport),
-  async uploadVideo(id: string, file: Blob) {
-    const res = await fetch(`/api/analyses/${encodeURIComponent(id)}/video`, {
-      method: 'POST',
-      credentials: 'same-origin',
-      headers: { 'Content-Type': file.type || 'video/mp4' },
-      body: file,
+  /** Stores the video with a report. XHR rather than fetch, so the upload can report its progress. */
+  uploadVideo(id: string, file: Blob, onProgress?: (pct: number) => void) {
+    return new Promise<void>((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', `/api/analyses/${encodeURIComponent(id)}/video`);
+      xhr.withCredentials = true;
+      xhr.setRequestHeader('Content-Type', file.type || 'video/mp4');
+      xhr.upload.onprogress = (e) => e.lengthComputable && onProgress?.(Math.round((e.loaded / e.total) * 100));
+      const fail = (status: number) => reject(new ApiError(status, 'The video could not be saved. The report is saved without it.'));
+      xhr.onload = () => (xhr.status >= 200 && xhr.status < 300 ? resolve() : fail(xhr.status));
+      xhr.onerror = () => fail(0);
+      xhr.send(file);
     });
-    if (!res.ok) throw new ApiError(res.status, 'The video could not be saved. The report is saved without it.');
   },
 };
 
