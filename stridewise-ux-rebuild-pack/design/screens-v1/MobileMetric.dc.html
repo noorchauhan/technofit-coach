@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mobile metric detail</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600&family=IBM+Plex+Mono:wght@500&family=IBM+Plex+Sans:wght@400;600&display=swap">
+<style>
+body{margin:0;background:#F5F3EC;color:#121815;font-family:"IBM Plex Sans",system-ui,sans-serif;font-size:17px;line-height:26px}
+a{color:#121815}a:hover{color:#55605A}
+.card{background:#FFFFFF;border:1px solid #D9D5C8;border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:12px}
+.lab{font-size:13px;line-height:16px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:#55605A}
+.unit{font-family:"IBM Plex Mono",monospace;font-size:14px;line-height:20px;color:#55605A}
+.state{display:inline-flex;align-items:center;gap:8px;font-size:14px;line-height:20px;font-weight:600}
+.dot{flex:none;width:10px;height:10px;border-radius:999px;display:inline-block}
+.small{font-size:14px;line-height:20px;color:#55605A}
+.row{display:flex;justify-content:space-between;align-items:baseline;gap:16px}
+p{margin:0}
+</style>
+</helmet>
+<div style="width:390px">
+<header style="display:flex;align-items:center;gap:12px;padding:8px 16px;background:#FFFFFF;border-bottom:1px solid #D9D5C8">
+<a href="MobileReport.dc.html" aria-label="Back to report" style="display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#121815" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></a>
+<span style="flex:1;font-weight:600">Riya Menon · 12 Nov</span>
+</header>
+<main style="padding:24px 16px 40px;display:flex;flex-direction:column;gap:24px">
+<div style="display:flex;flex-direction:column;gap:8px">
+<span class="lab">Side view · at foot strike</span>
+<h1 style="margin:0;font-family:'Barlow Condensed',sans-serif;font-weight:600;font-size:48px;line-height:46px">Overstride</h1>
+<div><span style="font-family:'Barlow Condensed',sans-serif;font-weight:600;font-size:96px;line-height:88px">14</span> <span class="unit">degrees, shank ahead of vertical</span></div>
+<span class="state"><span class="dot" style="background:#A8201A"></span>Outside range · reaching ahead</span>
+</div>
+<div>
+<div style="position:relative;height:28px"><div style="position:absolute;left:0;right:0;top:12px;height:4px;border-radius:999px;background:#D9D5C8"></div><div style="position:absolute;left:0;width:50%;top:6px;height:16px;border-radius:6px;background:#E7EFC9;border:1px solid #121815;box-sizing:border-box"></div><div style="position:absolute;left:70%;top:2px;width:8px;height:24px;border-radius:6px;margin-left:-4px;background:#A8201A"></div></div>
+<div class="row unit"><span>0°</span><span>ideal up to 10°</span><span>20°</span></div>
+</div>
+<section class="card">
+<span class="lab">What this is</span>
+<svg viewBox="0 0 326 190" role="img" aria-label="Diagram: the shin at landing compared with a vertical line; the angle between them is the shank angle" style="width:100%;height:auto;display:block">
+<line x1="16" y1="170" x2="310" y2="170" stroke="#D9D5C8" stroke-width="2"/>
+<g stroke="#121815" stroke-width="5" stroke-linecap="round" fill="none"><path d="M120 40L150 104L186 162"/><path d="M186 162L176 170L210 168"/></g>
+<circle cx="120" cy="40" r="7" fill="#121815"/><circle cx="150" cy="104" r="7" fill="#121815"/><circle cx="186" cy="162" r="7" fill="#121815"/>
+<line x1="186" y1="162" x2="186" y2="60" stroke="#A8201A" stroke-width="2" stroke-dasharray="6 6"/>
+<path d="M186 112A50 50 0 0 0 160 119" stroke="#A8201A" stroke-width="2" fill="none"/>
+<text x="196" y="96" font-family="IBM Plex Mono, monospace" font-size="15" fill="#121815">14°</text>
+<text x="92" y="24" font-family="IBM Plex Sans, sans-serif" font-size="14" fill="#55605A">hip</text>
+<text x="104" y="110" font-family="IBM Plex Sans, sans-serif" font-size="14" fill="#55605A">knee</text>
+<text x="218" y="160" font-family="IBM Plex Sans, sans-serif" font-size="14" fill="#55605A">foot lands ahead</text>
+</svg>
+<p>How far the shin tilts forward of vertical at the moment the foot touches down. A big angle means the foot is landing well in front of the body.</p>
+</section>
+<section class="card">
+<span class="lab">Why it matters</span>
+<p>Landing far ahead acts like a small brake on every step. Research on distance runners links a more upright shin at touchdown with better performance.</p>
+<p><strong>Cue:</strong> “Land under your hips, quick feet.”</p>
+</section>
+<section class="card">
+<span class="lab">Riya's trend</span>
+<svg viewBox="0 0 326 150" role="img" aria-label="Shank angle over four analyses: 18, 17, 16 and 14 degrees" style="width:100%;height:auto;display:block">
+<rect x="0" y="70" width="326" height="50" fill="#E7EFC9"/>
+<line x1="0" y1="70" x2="326" y2="70" stroke="#121815" stroke-width="1"/>
+<polyline points="40,30 122,35 204,40 286,50" fill="none" stroke="#121815" stroke-width="2"/>
+<g fill="#121815"><circle cx="40" cy="30" r="5"/><circle cx="122" cy="35" r="5"/><circle cx="204" cy="40" r="5"/></g><circle cx="286" cy="50" r="7" fill="#A8201A"/>
+<g font-family="IBM Plex Mono, monospace" font-size="14" fill="#121815" text-anchor="middle"><text x="40" y="18">18°</text><text x="122" y="23">17°</text><text x="204" y="28">16°</text><text x="286" y="34">14°</text></g>
+<g font-family="IBM Plex Sans, sans-serif" font-size="13" fill="#55605A" text-anchor="middle"><text x="40" y="142">Aug</text><text x="122" y="142">Sep</text><text x="204" y="142">Oct</text><text x="286" y="142">Nov</text></g>
+<text x="8" y="90" font-family="IBM Plex Sans, sans-serif" font-size="13" fill="#121815">ideal: 10° or less</text>
+</svg>
+<p>Down 4° since August and heading toward the ideal zone.</p>
+</section>
+<section class="card">
+<span class="lab">How it was measured</span>
+<div class="row"><span>Strides used</span><span class="unit">14</span></div>
+<div class="row"><span>Range across strides</span><span class="unit">11° to 17°</span></div>
+<div class="row"><span>Left · right</span><span class="unit">13° · 15°</span></div>
+<div class="row"><span>Confidence</span><span class="state"><span class="dot" style="background:#B97A00"></span>Medium</span></div>
+<p class="small">Medium because the camera was slightly off square. Film square-on next time for a firmer number.</p>
+</section>
+<section class="card">
+<span class="lab">Drills that target this</span>
+<div><strong>Cadence ladder</strong><br><span class="small">4 × 1 min at 166, 168, 170 steps a minute.</span></div>
+<div><strong>Wall lean march</strong><br><span class="small">3 × 20 s, foot landing under the hip.</span></div>
+</section>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":1960}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

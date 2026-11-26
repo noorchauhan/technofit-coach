@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mobile log in</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600&family=IBM+Plex+Sans:wght@400;600&display=swap">
+<style>
+body{margin:0;background:#F5F3EC;color:#121815;font-family:"IBM Plex Sans",system-ui,sans-serif;font-size:17px;line-height:26px}
+a{color:#121815}a:hover{color:#55605A}
+label{font-size:13px;line-height:16px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:#55605A}
+input{min-height:52px;padding:0 16px;border:1px solid #121815;border-radius:6px;background:#FFFFFF;font:400 17px "IBM Plex Sans",sans-serif;color:#121815}
+</style>
+</helmet>
+<div style="width:390px;min-height:780px;display:flex;flex-direction:column">
+<section style="position:relative;overflow:hidden;background:#121815;color:#F5F3EC;padding:24px 16px;height:260px;box-sizing:border-box;display:flex;flex-direction:column;justify-content:flex-end;gap:8px">
+<svg viewBox="0 0 300 300" aria-hidden="true" style="position:absolute;right:0;top:0;width:240px;height:240px"><g fill="none" stroke="#F5F3EC" stroke-opacity=".35" stroke-width="2"><circle cx="300" cy="0" r="100"/><circle cx="300" cy="0" r="140"/><circle cx="300" cy="0" r="180"/><circle cx="300" cy="0" r="220"/></g><circle cx="300" cy="0" r="60" fill="#C8F03C"/></svg>
+<span style="position:relative;font-family:'Barlow Condensed',sans-serif;font-weight:600;font-size:64px;line-height:60px">Stridewise</span>
+<span style="position:relative;font-size:15px;line-height:22px">Running form, measured in your browser.</span>
+</section>
+<form style="padding:32px 16px;display:flex;flex-direction:column;gap:24px">
+<h1 style="margin:0;font-size:24px;line-height:30px">Log in to your coach account</h1>
+<div style="display:flex;flex-direction:column;gap:8px"><label for="email">Email</label><input id="email" type="email" value="arjun@clubname.in"></div>
+<div style="display:flex;flex-direction:column;gap:8px"><label for="pw">Password</label><input id="pw" type="password" value="password123"></div>
+<a href="MobileAthletes.dc.html" style="display:flex;align-items:center;justify-content:center;min-height:52px;border-radius:999px;background:#C8F03C;font-weight:600;text-decoration:none">Log in</a>
+<p style="margin:0;font-size:15px;line-height:22px;color:#55605A">Accounts are created by your administrator; there is no sign-up. Forgotten your password? Ask your administrator to reset it.</p>
+</form>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":780}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

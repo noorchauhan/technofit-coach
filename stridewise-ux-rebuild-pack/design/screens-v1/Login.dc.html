@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Log in</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600&family=IBM+Plex+Mono:wght@500&family=IBM+Plex+Sans:wght@400;600&display=swap">
+<style>
+body{margin:0;background:#F5F3EC;color:#121815;font-family:"IBM Plex Sans",system-ui,sans-serif;font-size:17px;line-height:26px}
+a{color:#121815}a:hover{color:#55605A}
+label{font-size:13px;line-height:16px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:#55605A}
+input{min-height:52px;padding:0 16px;border:1px solid #121815;border-radius:6px;background:#FFFFFF;font:400 17px "IBM Plex Sans",sans-serif;color:#121815}
+</style>
+</helmet>
+<div style="display:flex;flex-wrap:wrap;min-height:100vh">
+<section style="flex:1 1 420px;min-width:0;position:relative;overflow:hidden;background:#121815;color:#F5F3EC;padding:40px;display:flex;flex-direction:column;justify-content:flex-end;gap:16px;min-height:320px">
+<svg viewBox="0 0 400 400" aria-hidden="true" style="position:absolute;right:0;top:0;width:72%;max-width:460px;height:auto"><g fill="none" stroke="#F5F3EC" stroke-opacity=".35" stroke-width="2"><circle cx="400" cy="0" r="120"/><circle cx="400" cy="0" r="160"/><circle cx="400" cy="0" r="200"/><circle cx="400" cy="0" r="240"/></g><circle cx="400" cy="0" r="80" fill="#C8F03C"/></svg>
+<span style="font-family:'Barlow Condensed',sans-serif;font-weight:600;font-size:96px;line-height:90px;position:relative">Stridewise</span>
+<p style="margin:0;max-width:420px;position:relative">Film a runner, see their form measured in your browser, and get coaching notes you can use at the next session.</p>
+</section>
+<main style="flex:1 1 420px;min-width:0;padding:40px;display:flex;align-items:center;justify-content:center">
+<form style="width:100%;max-width:420px;display:flex;flex-direction:column;gap:24px">
+<h1 style="margin:0;font-size:30px;line-height:36px">Log in to your coach account</h1>
+<div style="display:flex;flex-direction:column;gap:8px"><label for="email">Email</label><input id="email" type="email" value="arjun@clubname.in"></div>
+<div style="display:flex;flex-direction:column;gap:8px"><label for="pw">Password</label><input id="pw" type="password" value="password123"></div>
+<button type="button" style="min-height:52px;border:0;border-radius:999px;background:#C8F03C;color:#121815;font:600 17px 'IBM Plex Sans',sans-serif">Log in</button>
+<p style="margin:0;font-size:15px;line-height:22px;color:#55605A">Accounts are created by your administrator; there is no sign-up. Forgotten your password? Ask your administrator to reset it.</p>
+</form>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":760}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

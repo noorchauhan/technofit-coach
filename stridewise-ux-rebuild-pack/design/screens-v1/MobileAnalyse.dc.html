@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mobile new analysis</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600&family=IBM+Plex+Mono:wght@500&family=IBM+Plex+Sans:wght@400;600&display=swap">
+<style>
+body{margin:0;background:#F5F3EC;color:#121815;font-family:"IBM Plex Sans",system-ui,sans-serif;font-size:17px;line-height:26px}
+a{color:#121815}a:hover{color:#55605A}
+.card{background:#FFFFFF;border:1px solid #D9D5C8;border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:16px}
+.lab,label{font-size:13px;line-height:16px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:#55605A}
+.small{font-size:14px;line-height:20px;color:#55605A}
+select,input{min-height:48px;padding:0 16px;border:1px solid #121815;border-radius:6px;background:#FFFFFF;font:400 17px "IBM Plex Sans",sans-serif;color:#121815;width:100%;box-sizing:border-box}
+.seg{flex:1;min-height:48px;border:1px solid #121815;background:#FFFFFF;font:600 16px "IBM Plex Sans",sans-serif;color:#121815}
+.on{background:#C8F03C}
+.field{display:flex;flex-direction:column;gap:8px}
+.check{display:flex;gap:12px;align-items:flex-start}
+.dot{flex:none;width:10px;height:10px;border-radius:999px;margin-top:8px;background:#121815}
+.pill{display:flex;align-items:center;justify-content:center;min-height:52px;border-radius:999px;border:1px solid #121815;background:#FFFFFF;font:600 17px "IBM Plex Sans",sans-serif;color:#121815;text-decoration:none}
+</style>
+</helmet>
+<div style="width:390px">
+<header style="display:flex;align-items:center;gap:12px;padding:8px 16px;background:#FFFFFF;border-bottom:1px solid #D9D5C8">
+<a href="MobileAthletes.dc.html" aria-label="Back to athletes" style="display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#121815" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></a>
+<span style="flex:1;font-weight:600">New analysis</span>
+<span class="small">Step 1 of 2</span>
+</header>
+<main style="padding:24px 16px 40px;display:flex;flex-direction:column;gap:24px">
+<section class="card">
+<span class="lab">The run</span>
+<div class="field"><label for="ath">Athlete</label><select id="ath"><option>Riya Menon</option></select></div>
+<div class="field"><span class="lab">Camera view</span><div style="display:flex"><button type="button" class="seg on" style="border-radius:999px 0 0 999px">Side</button><button type="button" class="seg" style="border-radius:0 999px 999px 0;border-left:0">Back</button></div></div>
+<div class="field"><span class="lab">Surface</span><div style="display:flex"><button type="button" class="seg on" style="border-radius:999px 0 0 999px">Treadmill</button><button type="button" class="seg" style="border-radius:0 999px 999px 0;border-left:0">Overground</button></div></div>
+<div class="field"><label for="spd">Treadmill speed, km/h</label><input id="spd" type="text" inputmode="decimal" value="10.5"></div>
+</section>
+<section class="card">
+<span class="lab">Set up the shot</span>
+<svg viewBox="0 0 326 170" role="img" aria-label="Top-down diagram: phone placed 3 to 4 metres from the treadmill, square-on to the runner's side" style="width:100%;height:auto;display:block">
+<rect x="96" y="18" width="134" height="44" rx="6" fill="#E7EFC9" stroke="#121815" stroke-width="1.5"/>
+<circle cx="163" cy="40" r="9" fill="#121815"/><path d="M176 40h22m-7-6l7 6-7 6" stroke="#121815" stroke-width="2" fill="none" stroke-linecap="round"/>
+<line x1="163" y1="62" x2="163" y2="128" stroke="#121815" stroke-width="1.5" stroke-dasharray="5 5"/>
+<rect x="149" y="128" width="28" height="18" rx="4" fill="#121815"/>
+<path d="M163 62l-10 0 0 10" stroke="#121815" stroke-width="1.5" fill="none"/>
+<g font-family="IBM Plex Sans, sans-serif" font-size="13" fill="#121815"><text x="238" y="44">runner</text><text x="172" y="100">3 to 4 m</text><text x="184" y="142">phone, hip height</text><text x="104" y="84">90°</text></g>
+</svg>
+<div class="check"><span class="dot"></span><span>Square-on to the runner, hip height, 3 to 4 m away.</span></div>
+<div class="check"><span class="dot"></span><span>Keep the phone still: tripod, or lean it on a bench.</span></div>
+<div class="check"><span class="dot"></span><span>Slow-motion mode, 120 fps or more. 60 fps is the minimum.</span></div>
+<div class="check"><span class="dot"></span><span>Whole body and both feet in frame for 8 to 15 seconds.</span></div>
+<div class="check"><span class="dot"></span><span>One person in shot, even light, fitted clothing if possible.</span></div>
+</section>
+<section class="card">
+<span class="lab">The video</span>
+<a class="pill" href="MobileProcessing.dc.html" style="background:#C8F03C;border-color:#C8F03C">Record now</a>
+<a class="pill" href="MobileProcessing.dc.html">Choose from gallery</a>
+<p class="small" style="margin:0">MP4 or MOV. The video is analysed on this phone and is not uploaded.</p>
+</section>
+<label style="display:flex;gap:12px;align-items:flex-start;text-transform:none;letter-spacing:0;font-size:15px;line-height:22px;font-weight:400;color:#121815"><input type="checkbox" checked style="width:24px;min-height:24px;height:24px;padding:0;flex:none;accent-color:#121815"><span>Riya (or her guardian) has agreed to be filmed and analysed.</span></label>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":1520}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

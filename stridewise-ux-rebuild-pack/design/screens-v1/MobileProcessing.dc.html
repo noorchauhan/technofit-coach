@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mobile analysing</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600&family=IBM+Plex+Mono:wght@500&family=IBM+Plex+Sans:wght@400;600&display=swap">
+<style>
+body{margin:0;background:#121815;color:#F5F3EC;font-family:"IBM Plex Sans",system-ui,sans-serif;font-size:17px;line-height:26px}
+a{color:#F5F3EC}a:hover{color:#C8F03C}
+.lab{font-size:13px;line-height:16px;font-weight:600;letter-spacing:.06em;text-transform:uppercase}
+.mono{font-family:"IBM Plex Mono",monospace;font-size:14px;line-height:20px}
+.check{display:flex;gap:12px;align-items:flex-start}
+.dot{flex:none;width:10px;height:10px;border-radius:999px;margin-top:8px}
+p{margin:0}
+</style>
+</helmet>
+<div style="width:390px;min-height:900px;box-sizing:border-box;padding:24px 16px 32px;display:flex;flex-direction:column;gap:24px">
+<div style="display:flex;justify-content:space-between;align-items:center"><span class="lab">Analysing on this device</span><a href="MobileAnalyse.dc.html" style="display:inline-flex;align-items:center;min-height:44px">Cancel</a></div>
+<div style="border:1px solid #55605A;border-radius:12px;overflow:hidden">
+<svg viewBox="150 20 340 340" role="img" aria-label="Video frame with the runner's joints being tracked" style="width:100%;height:auto;display:block">
+<line x1="150" y1="348" x2="490" y2="348" stroke="#55605A" stroke-width="2"/>
+<g stroke="#F5F3EC" stroke-opacity=".45" stroke-width="5" stroke-linecap="round" fill="none"><path d="M312 212L352 262L332 330L352 344"/><path d="M322 132L346 176L372 196"/></g>
+<g stroke="#C8F03C" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M322 132L312 212L292 280L238 262L226 280"/><path d="M322 132L296 172L318 200"/><circle cx="332" cy="98" r="18"/></g>
+<g fill="#F5F3EC"><circle cx="322" cy="132" r="6"/><circle cx="312" cy="212" r="6"/><circle cx="292" cy="280" r="6"/><circle cx="238" cy="262" r="6"/></g>
+<text x="162" y="46" fill="#F5F3EC" font-family="IBM Plex Mono, monospace" font-size="14">frame 372 of 600</text>
+</svg>
+</div>
+<div style="display:flex;flex-direction:column;gap:12px">
+<div style="display:flex;align-items:baseline;gap:16px"><span style="font-family:'Barlow Condensed',sans-serif;font-weight:600;font-size:96px;line-height:88px">62%</span><span class="mono">about 12 s left</span></div>
+<div style="height:8px;border-radius:999px;background:#55605A" role="progressbar" aria-valuenow="62" aria-valuemin="0" aria-valuemax="100" aria-label="Analysis progress"><div style="width:62%;height:8px;border-radius:999px;background:#C8F03C"></div></div>
+<p>Finding joints in each frame. Foot strikes and angles come next, then the report opens.</p>
+</div>
+<div style="display:flex;flex-direction:column;gap:12px;border-top:1px solid #55605A;padding-top:24px">
+<span class="lab">Video checks</span>
+<div class="check"><span class="dot" style="background:#C8F03C"></span><span><strong>Frame rate</strong> 120 fps. Passed</span></div>
+<div class="check"><span class="dot" style="background:#C8F03C"></span><span><strong>Runner visible</strong> in 98% of frames. Passed</span></div>
+<div class="check"><span class="dot" style="background:#C8F03C"></span><span><strong>Feet visible</strong> throughout. Passed</span></div>
+<div class="check"><span class="dot" style="background:#E0A030"></span><span><strong>Camera angle</strong> slightly off square. Angles will be marked medium confidence.</span></div>
+</div>
+<p class="mono" style="margin-top:auto">Keep this tab open. The video stays on your phone; only the measurements are saved.</p>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":900}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

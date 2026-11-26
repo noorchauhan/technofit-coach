@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Coach dashboard</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600&family=IBM+Plex+Mono:wght@500&family=IBM+Plex+Sans:wght@400;600&display=swap">
+<style>
+body{margin:0;background:#F5F3EC;color:#121815;font-family:"IBM Plex Sans",system-ui,sans-serif;font-size:17px;line-height:26px}
+a{color:#121815}a:hover{color:#55605A}
+.card{background:#FFFFFF;border:1px solid #D9D5C8;border-radius:12px;padding:24px}
+.lab{font-size:13px;line-height:16px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:#55605A}
+.small{font-size:14px;line-height:20px;color:#55605A}
+.mono{font-family:"IBM Plex Mono",monospace;font-size:14px}
+.state{display:inline-flex;align-items:center;gap:8px;font-size:14px;line-height:20px;font-weight:600;white-space:nowrap}
+.dot{width:10px;height:10px;border-radius:999px;display:inline-block}
+table{width:100%;border-collapse:collapse;min-width:640px}
+th{text-align:left;padding:12px 16px;border-bottom:1px solid #121815}
+td{padding:16px;border-bottom:1px solid #D9D5C8;vertical-align:top}
+</style>
+</helmet>
+<div>
+<nav style="display:flex;flex-wrap:wrap;align-items:center;gap:8px 32px;padding:12px 40px;background:#FFFFFF;border-bottom:1px solid #D9D5C8">
+<a href="Dashboard.dc.html" style="font-family:'Barlow Condensed',sans-serif;font-weight:600;font-size:30px;line-height:40px;text-decoration:none">Stridewise</a>
+<a href="Dashboard.dc.html" style="font-weight:600">Athletes</a>
+<a href="Analyse.dc.html">New analysis</a>
+<span style="flex:1"></span>
+<span class="small">Coach Arjun Desai</span>
+<a href="Login.dc.html">Log out</a>
+</nav>
+<main style="max-width:1200px;margin:0 auto;padding:40px;display:flex;flex-direction:column;gap:40px">
+<header style="display:flex;flex-wrap:wrap;align-items:flex-end;gap:16px 40px">
+<h1 style="flex:999 1 320px;margin:0;font-family:'Barlow Condensed',sans-serif;font-weight:600;font-size:64px;line-height:60px">Your athletes</h1>
+<a href="#add" style="display:inline-flex;align-items:center;min-height:48px;padding:0 24px;border-radius:999px;border:1px solid #121815;background:#FFFFFF;font-weight:600;text-decoration:none">Add athlete</a>
+<a href="Analyse.dc.html" style="display:inline-flex;align-items:center;min-height:48px;padding:0 24px;border-radius:999px;background:#C8F03C;font-weight:600;text-decoration:none">New analysis</a>
+</header>
+<div style="display:flex;flex-wrap:wrap;gap:24px;align-items:flex-start">
+<section class="card" style="flex:999 1 560px;min-width:0;padding:8px 8px 16px">
+<div style="overflow-x:auto">
+<table>
+<thead><tr><th class="lab">Athlete</th><th class="lab">Last analysis</th><th class="lab">Current focus</th><th class="lab">Since last time</th></tr></thead>
+<tbody>
+<tr><td><a href="Main.dc.html" style="font-weight:600">Riya Menon</a><br><span class="small">Half marathon · 5:30 /km</span></td><td class="mono">12 Nov 2026</td><td>Landing ahead of the hip</td><td><span class="state"><span class="dot" style="background:#1A8F7A"></span>Cadence up 4</span></td></tr>
+<tr><td><a href="Main.dc.html" style="font-weight:600">Kabir Shah</a><br><span class="small">10 km · 4:45 /km</span></td><td class="mono">09 Nov 2026</td><td>Too much bounce</td><td><span class="state"><span class="dot" style="background:#B97A00"></span>No change</span></td></tr>
+<tr><td><a href="Main.dc.html" style="font-weight:600">Ananya Iyer</a><br><span class="small">Marathon · 6:10 /km</span></td><td class="mono">02 Nov 2026</td><td>Upright trunk</td><td><span class="state"><span class="dot" style="background:#1A8F7A"></span>Lean now in range</span></td></tr>
+<tr><td><a href="Main.dc.html" style="font-weight:600">Dev Kulkarni</a><br><span class="small">5 km · 4:10 /km</span></td><td class="mono">28 Oct 2026</td><td>Long ground contact</td><td><span class="state"><span class="dot" style="background:#A8201A"></span>Contact time up 12 ms</span></td></tr>
+<tr><td><a href="Analyse.dc.html" style="font-weight:600">Meera Joshi</a><br><span class="small">New · 6:40 /km</span></td><td class="small">Not analysed yet</td><td class="small">Film a first run</td><td></td></tr>
+</tbody>
+</table>
+</div>
+</section>
+<aside style="flex:1 1 320px;min-width:0;display:flex;flex-direction:column;gap:16px">
+<div class="card" style="display:flex;flex-direction:column;gap:16px">
+<span class="lab">Due a retest</span>
+<p style="margin:0"><strong>Dev Kulkarni</strong> was last filmed 4 weeks ago. Retest to see whether the contact-time drills are working.</p>
+<a href="Analyse.dc.html" style="font-weight:600">Start Dev's retest</a>
+</div>
+<div class="card" style="display:flex;flex-direction:column;gap:8px">
+<span class="lab">This month</span>
+<div style="display:flex;gap:40px">
+<div><div style="font-family:'Barlow Condensed',sans-serif;font-weight:600;font-size:44px;line-height:44px">9</div><span class="small">analyses</span></div>
+<div><div style="font-family:'Barlow Condensed',sans-serif;font-weight:600;font-size:44px;line-height:44px">5</div><span class="small">athletes</span></div>
+</div>
+</div>
+<div class="card" style="background:#121815;border-color:#121815;color:#F5F3EC;display:flex;flex-direction:column;gap:8px">
+<span class="lab" style="color:#F5F3EC">Filming tip</span>
+<p style="margin:0">Use slow-motion mode (120 fps or more) for the side view. Contact time is only as precise as the frame rate.</p>
+</div>
+</aside>
+</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1040}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

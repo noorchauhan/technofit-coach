@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Coach home: athletes</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600&family=IBM+Plex+Mono:wght@500&family=IBM+Plex+Sans:wght@400;600&display=swap">
+<style>
+body{margin:0;background:#F5F3EC;color:#121815;font-family:"IBM Plex Sans",system-ui,sans-serif;font-size:17px;line-height:26px}
+a{color:#121815}a:hover{color:#55605A}
+p,h1,h2{margin:0}section{display:flex;flex-direction:column;gap:8px}
+.card{background:#FFFFFF;border:1px solid #D9D5C8;border-radius:12px;padding:16px}
+.lab{font-size:13px;line-height:16px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:#55605A}
+.h1{font:600 44px/44px "Barlow Condensed","Arial Narrow",sans-serif}.h2{font-size:21px;line-height:28px}
+.num{font:600 30px/32px "Barlow Condensed","Arial Narrow",sans-serif}
+.mono{font:500 14px/20px "IBM Plex Mono",monospace;color:#55605A}.small{font-size:14px;line-height:20px;color:#55605A}
+.st{display:inline-flex;align-items:center;gap:8px;font-size:14px;line-height:20px;font-weight:600}
+.dot{flex:none;width:10px;height:10px;border-radius:999px;display:inline-block}
+.row{display:flex;flex-direction:row;justify-content:space-between;align-items:center;gap:12px}
+.pill{display:flex;align-items:center;justify-content:center;min-height:48px;padding:0 20px;border-radius:999px;border:1px solid #121815;background:#FFFFFF;font-weight:600;text-decoration:none}
+.volt{background:#C8F03C;border-color:#C8F03C}
+.top{display:flex;align-items:center;gap:12px;padding:8px 16px;background:#FFFFFF;border-bottom:1px solid #D9D5C8;min-height:44px}
+.brand{flex:1;font:600 28px/44px "Barlow Condensed","Arial Narrow",sans-serif}.tt{flex:1;font-weight:600}
+.back{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;font-size:30px;text-decoration:none}
+.pad{padding:24px 16px 32px;display:flex;flex-direction:column;gap:24px}
+.tabs{display:flex;background:#FFFFFF;border-bottom:1px solid #D9D5C8}
+.tab{flex:1;display:flex;align-items:center;justify-content:center;min-height:48px;text-decoration:none;font-size:15px;border-bottom:3px solid #FFFFFF}
+.on{border-bottom-color:#121815;font-weight:600}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:999px;border:1px solid #D9D5C8;background:#FFFFFF;font-size:14px;font-weight:600;text-decoration:none}
+.chipon{background:#121815;border-color:#121815;color:#F5F3EC}a.chipon:hover{color:#C8F03C}
+.li{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid #D9D5C8;text-decoration:none;min-height:44px}
+.chev::after{content:"\203A";font-size:26px;color:#55605A}
+.inp{min-height:48px;padding:0 16px;border:1px solid #121815;border-radius:6px;background:#FFFFFF;font:400 17px "IBM Plex Sans",sans-serif;color:#121815}
+.scale{position:relative;height:28px}.track{position:absolute;left:0;right:0;top:12px;height:4px;border-radius:999px;background:#D9D5C8}
+.zone{position:absolute;top:6px;height:16px;border-radius:6px;background:#E7EFC9;border:1px solid #121815;box-sizing:border-box}.mark{position:absolute;top:2px;width:8px;height:24px;border-radius:6px;margin-left:-4px}
+</style>
+</helmet>
+<div style="width:390px">
+<header class="top"><span class="brand">Stridewise</span><a class="chip" href="#account">Arjun</a></header>
+<main class="pad">
+<div class="row"><h1 class="h1">Athletes</h1><span class="mono">12 in your squad</span></div>
+<input class="inp" type="search" aria-label="Search athletes" placeholder="Search by name">
+<div class="chips"><a class="chip chipon" href="#all">All 12</a><a class="chip" href="#retest">Retest due 2</a><a class="chip" href="#new">Not filmed 1</a></div>
+<section><span class="lab">Retest due</span>
+<a class="li chev" href="V2Athlete.dc.html"><span><strong>Dev Kulkarni</strong><br><span class="mono">Last run 28 Oct</span></span><span class="st"><span class="dot" style="background:#A8201A"></span>Slipping</span></a>
+<a class="li chev" href="V2Athlete.dc.html"><span><strong>Kabir Shah</strong><br><span class="mono">Last run 09 Oct</span></span><span class="st"><span class="dot" style="background:#B97A00"></span>No change</span></a>
+</section>
+<section><span class="lab">Recently filmed</span>
+<a class="li chev" href="V2Athlete.dc.html"><span><strong>Riya Menon</strong><br><span class="mono">Last run 12 Nov</span></span><span class="st"><span class="dot" style="background:#1A8F7A"></span>Improving</span></a>
+<a class="li chev" href="V2Athlete.dc.html"><span><strong>Ananya Iyer</strong><br><span class="mono">Last run 02 Nov</span></span><span class="st"><span class="dot" style="background:#1A8F7A"></span>Improving</span></a>
+</section>
+<section><span class="lab">Not filmed yet</span>
+<a class="li chev" href="V2Athlete.dc.html"><span><strong>Meera Joshi</strong><br><span class="mono">Added 20 Nov</span></span><span class="st"><span class="dot" style="background:#55605A"></span>New</span></a>
+</section>
+<a class="pill volt" href="#analyse">New analysis</a>
+</main>
+<nav class="tabs" aria-label="Main" style="border-top:1px solid #D9D5C8;border-bottom:0"><a class="tab on" href="V2Athletes.dc.html">Athletes</a><a class="tab" href="#analyse">Analyse</a><a class="tab" href="#account">Account</a></nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":1020}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>
