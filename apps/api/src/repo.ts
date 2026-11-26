@@ -81,6 +81,8 @@ export async function getSettings(deps: Deps): Promise<Settings> {
     llmProvider: read('llm_provider', settingsSchema.shape.llmProvider, deps.env.llmProvider),
     llmModel: read('llm_model', llmModelName, llmModelName.safeParse(deps.env.llmModel).success ? deps.env.llmModel : ''),
     visionEnabled: read('vision_enabled', z.boolean(), false),
+    aiMonthlyLimitPerCoach: read('ai_limit_coach_month', z.number().int().min(0), 60),
+    aiMonthlyLimitTotal: read('ai_limit_total_month', z.number().int().min(0), 600),
   });
 }
 
@@ -89,6 +91,8 @@ export async function putSettings(deps: Deps, s: Settings) {
     ['llm_provider', s.llmProvider],
     ['llm_model', s.llmModel],
     ['vision_enabled', s.visionEnabled],
+    ['ai_limit_coach_month', s.aiMonthlyLimitPerCoach],
+    ['ai_limit_total_month', s.aiMonthlyLimitTotal],
   ] as const) {
     await deps.db
       .insert(settings)

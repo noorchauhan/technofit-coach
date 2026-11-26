@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { insightOutput, type InsightInput } from '@stridewise/shared';
-import { makeTestApp, type TestCtx } from './helpers';
+import { analysisBody, makeTestApp, type TestCtx } from './helpers';
 import type { InsightProvider } from '../src/llm/provider';
 import { PROMPT_VERSION } from '../src/llm/prompt';
 
@@ -267,5 +267,37 @@ describe('vision check', () => {
     expect(calls[0].input.key_moments?.length).toBe(calls[0].images!.length);
     expect(rec.source).toBe('llm');
     expect(rec.output.visual_notes).toEqual(['Your arms stay relaxed and swing forward and back.']);
+  });
+
+  it('never sends drawn stick-figure stills (keypoints imports), even with vision on', async () => {
+    await setVision(true);
+    const athleteId = (await t.athlete(coach.cookie, 'Stick Figure')).id;
+    const res = await t.req('POST', '/api/analyses', { cookie: coach.cookie, json: analysisBody(athleteId, false, false) });
+    const id = (await res.json()).id;
+    const calls = capture();
+    const rec = await (await t.req('POST', `/api/analyses/${id}/insights`, { cookie: coach.cookie, json: {} })).json();
+    expect(calls[0].images).toBeUndefined();
+    expect(calls[0].input.key_moments).toBeUndefined();
+    expect(rec.output.visual_notes).toEqual([]);
+  });
+});
+
+describe('monthly AI limits', () => {
+  it('over the per-coach limit, notes come from the reference ranges and the AI is not called', async () => {
+    const admin = await t.adminCookie();
+    await t.req('PUT', '/api/admin/settings', {
+      cookie: admin,
+      json: { llmProvider: 'openrouter', llmModel: 'test/model', visionEnabled: false, aiMonthlyLimitPerCoach: 1, aiMonthlyLimitTotal: 0 },
+    });
+    const p = mockProvider([validFor]);
+    t.mock.provider = p;
+    const first = await (await t.req('POST', `/api/analyses/${analysisId}/insights`, { cookie: coach.cookie, json: {} })).json();
+    expect(first.source).toBe('llm');
+    const athleteId = (await t.athlete(coach.cookie, 'Second Runner')).id;
+    const second = (await t.analysis(coach.cookie, athleteId)).id;
+    const rec = await (await t.req('POST', `/api/analyses/${second}/insights`, { cookie: coach.cookie, json: {} })).json();
+    expect(rec.source).toBe('rules');
+    expect(rec.fallbackReason).toMatch(/limit/);
+    expect(p.calls.length).toBe(1);
   });
 });

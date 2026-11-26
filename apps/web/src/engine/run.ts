@@ -49,6 +49,8 @@ export type RunOutput = {
   keypoints: KeypointsFile;
   frames: Frame[];
   keyframes: KeyframeStill[];
+  /** the stills are frames from the real video (false: drawn stick figures) */
+  stillsFromVideo: boolean;
   width: number;
   height: number;
   decode?: DecodeInfo;
@@ -100,7 +102,7 @@ export async function runAnalysis(inp: RunInput): Promise<RunOutput> {
     const result = analyse(frames, { heightCm: inp.heightCm, speedKmh: inp.speedKmh }, inp.bands, { view: inp.view, surface: inp.surface, eventMethod: inp.eventMethod });
     const keyframes = renderSkeletonStills(result, frames, width, height, inp.view);
     progress({ phase: 'done', message: 'Done', frame: frames.length, total: frames.length });
-    return { result, keypoints: inp.source.file, frames, keyframes, width, height };
+    return { result, keypoints: inp.source.file, frames, keyframes, stillsFromVideo: false, width, height };
   }
 
   // ---------- video path ----------
@@ -173,10 +175,12 @@ export async function runAnalysis(inp: RunInput): Promise<RunOutput> {
 
   progress({ phase: 'stills', message: 'Saving key moments', frame: frames.length, total: frames.length });
   let keyframes: KeyframeStill[] = [];
+  let stillsFromVideo = false;
   if (result.keyframes.length) {
     try {
       const shots = await captureStills(file, result.keyframes.map((k) => k.tMs), width, height);
       keyframes = result.keyframes.map((k, i) => ({ ...k, dataUrl: shots[i] }));
+      stillsFromVideo = true;
     } catch (e) {
       console.warn('Could not capture video stills; using skeleton stills instead', e);
       keyframes = renderSkeletonStills(result, frames, width, height, inp.view);
@@ -188,7 +192,7 @@ export async function runAnalysis(inp: RunInput): Promise<RunOutput> {
     pose: `${engine.mode}/${engine.delegate}`,
   });
   progress({ phase: 'done', message: 'Done', frame: frames.length, total: frames.length });
-  return { result, keypoints, frames, keyframes, width, height, decode: info, poseMode: `${engine.mode}/${engine.delegate}` };
+  return { result, keypoints, frames, keyframes, stillsFromVideo, width, height, decode: info, poseMode: `${engine.mode}/${engine.delegate}` };
 }
 
 /** When there is no video (keypoints import), keyframe stills show the skeleton on the dark stage. */

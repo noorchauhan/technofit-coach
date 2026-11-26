@@ -101,7 +101,7 @@ export function FocusCard({
           {o.visual_notes.length > 0 && (
             <div className="stack-2" role="group" aria-labelledby="seen-h">
               <span className="label" id="seen-h">
-                What the AI saw in the key moments
+                AI observations from the key-moment photos
               </span>
               <ul style={{ margin: 0, paddingLeft: 'var(--space-6)' }}>
                 {o.visual_notes.map((v) => (

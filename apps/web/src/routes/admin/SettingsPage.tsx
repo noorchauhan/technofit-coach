@@ -177,7 +177,14 @@ export function SettingsPage() {
   const [msg, setMsg] = useState<{ kind: 'info' | 'error'; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
-    if (res.data) setS({ llmProvider: res.data.llmProvider, llmModel: res.data.llmModel, visionEnabled: res.data.visionEnabled });
+    if (res.data)
+      setS({
+        llmProvider: res.data.llmProvider,
+        llmModel: res.data.llmModel,
+        visionEnabled: res.data.visionEnabled,
+        aiMonthlyLimitPerCoach: res.data.aiMonthlyLimitPerCoach,
+        aiMonthlyLimitTotal: res.data.aiMonthlyLimitTotal,
+      });
   }, [res.data]);
 
   const save = async (e: FormEvent) => {
@@ -201,8 +208,20 @@ export function SettingsPage() {
     <main className="page page-form" id="main">
       <h1 className="page-title">AI settings</h1>
       <p className="small">
-        The AI only writes the coaching notes from finished measurements. It never measures and never sees video. Without a key, reports use the explanations
-        from the reference ranges.
+        The AI writes the coaching notes from finished measurements. It never measures and never sees the video. Without a key, or over the monthly limit,
+        reports use the explanations from the reference ranges. Prices change: check your provider’s pricing page (
+        <a href="https://www.anthropic.com/pricing" target="_blank" rel="noreferrer noopener">
+          Anthropic
+        </a>
+        ,{' '}
+        <a href="https://ai.google.dev/pricing" target="_blank" rel="noreferrer noopener">
+          Gemini
+        </a>
+        ,{' '}
+        <a href="https://openrouter.ai/models" target="_blank" rel="noreferrer noopener">
+          OpenRouter
+        </a>
+        ).
       </p>
       {res.loading && <Loading />}
       {res.error && <ErrorState message={res.error} onRetry={res.reload} />}
@@ -238,12 +257,31 @@ export function SettingsPage() {
               Allow the vision check
               <br />
               <span className="small">
-                When on, the three key-moment photos (foot strike, midstance, toe-off) are sent to the AI with the measurements, so the notes can
-                add what it sees, such as arm swing or tension. Only those stills, never the video. Numbers still come only from the measurements.
-                Each analysis costs a little more. Applies to notes written from now on.
+                Off by default. When on, the three key-moment photos (foot strike, midstance, toe-off) of the athlete are sent to the AI provider with the
+                measurements, so the notes can add tentative observations such as arm swing. Only real video frames, never the video itself and never
+                drawn figures. Numbers still come only from the measurements. Make sure your consent wording and privacy policy cover this before you turn it on.
               </span>
             </span>
           </label>
+          <fieldset className="stack-2" style={{ border: 0, padding: 0, margin: 0 }}>
+            <legend className="label">Monthly AI limits</legend>
+            <div className="form-grid">
+              <Field
+                label="Notes per coach per month"
+                inputMode="numeric"
+                value={String(s.aiMonthlyLimitPerCoach)}
+                onChange={(e) => setS({ ...s, aiMonthlyLimitPerCoach: Math.max(0, Math.round(Number(e.target.value.replace(/\D/g, '')) || 0)) })}
+                hint="0 means no limit."
+              />
+              <Field
+                label="Notes for everyone per month"
+                inputMode="numeric"
+                value={String(s.aiMonthlyLimitTotal)}
+                onChange={(e) => setS({ ...s, aiMonthlyLimitTotal: Math.max(0, Math.round(Number(e.target.value.replace(/\D/g, '')) || 0)) })}
+                hint="Every report makes one paid AI call. Over a limit, notes are written from the reference ranges instead."
+              />
+            </div>
+          </fieldset>
           <div>
             <button type="submit" className="btn btn-primary" disabled={busy}>
               {busy ? 'Saving…' : 'Save settings'}

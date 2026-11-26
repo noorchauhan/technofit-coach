@@ -157,7 +157,7 @@ export default function AnalysePage() {
         view,
         surface,
         speedKmh: sp,
-        result: JSON.parse(JSON.stringify(out.result)),
+        result: { ...JSON.parse(JSON.stringify(out.result)), stillsFromVideo: out.stillsFromVideo },
         keypoints: out.keypoints,
         keyframes: out.keyframes,
         keepVideo: keepVideo && source?.kind === 'video',

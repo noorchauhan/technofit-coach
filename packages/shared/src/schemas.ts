@@ -87,7 +87,15 @@ export const llmModelName = z
   .string()
   .max(120)
   .refine((v) => !/^\s*(sk-|AIza|sk_)/.test(v), 'That looks like an API key. Keys go in the server .env file, not in the model field.');
-export const settings = z.object({ llmProvider, llmModel: llmModelName, visionEnabled: z.boolean() });
+export const settings = z.object({
+  llmProvider,
+  llmModel: llmModelName,
+  visionEnabled: z.boolean(),
+  /** AI-written notes per coach per calendar month; 0 = no limit. Over it, notes come from the reference ranges. */
+  aiMonthlyLimitPerCoach: z.number().int().min(0).max(100000).default(60),
+  /** AI-written notes across all coaches per calendar month; 0 = no limit. */
+  aiMonthlyLimitTotal: z.number().int().min(0).max(1000000).default(600),
+});
 export type Settings = z.infer<typeof settings>;
 export const keyStatus = z.object({ set: z.boolean(), source: z.enum(['app', 'env']).nullable(), last4: z.string().nullable() });
 export type KeyStatus = z.infer<typeof keyStatus>;
@@ -196,6 +204,8 @@ export const analysisResult = z.object({
   priorities: z.array(z.string()).max(3),
   quality: qualityReport,
   keyframes: z.array(keyframe).max(6),
+  /** True only when the key-moment stills are frames from the real video (not drawn stick figures). */
+  stillsFromVideo: z.boolean().optional(),
   blocked: z.string().optional(),
   score: formScoreSchema.optional(),
   curves: z.array(cycleCurve).max(6).optional(),

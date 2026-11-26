@@ -63,6 +63,7 @@ analysesRoute.post('/', bodyLimit({ maxSize: JSON_LIMIT, onError: tooLarge }), a
       events: r.events,
       priorities: r.priorities,
       blocked: r.blocked,
+      stillsFromVideo: r.stillsFromVideo === true,
       scale: r.scale,
       score: r.score,
       curves: r.curves,

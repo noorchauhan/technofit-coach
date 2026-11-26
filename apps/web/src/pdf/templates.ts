@@ -93,7 +93,7 @@ async function body(f: Flow, m: ReportModel, imgs: PDFImage[], o: BodyOpts) {
     }
     if (m.visualNotes.length) {
       f.ensure(30 + m.visualNotes.length * 16);
-      k.label('What the AI saw in the key moments', f.x, f.y, t.muted);
+      k.label('AI observations from the key-moment photos', f.x, f.y, t.muted);
       f.y += 14;
       for (const s of m.visualNotes) {
         k.circle(f.x + 3, f.y + 6, 2.2, { fill: t.accent });

@@ -43,6 +43,7 @@ export const resultExtra = z.object({
   score: formScoreSchema.optional(),
   curves: z.array(cycleCurve).optional(),
   eventMethod: eventMethod.optional(),
+  stillsFromVideo: z.boolean().optional(),
 });
 
 export function recordFromRow(r: InsightRow, cached: boolean): InsightRecord {
@@ -128,6 +129,8 @@ export async function buildInputFor(deps: Deps, a: AnalysisRow, athlete: Athlete
  * Only those three JPEGs, never the video. Returns nothing when the setting is off or no stills are stored.
  */
 async function keyMomentPhotos(deps: Deps, a: AnalysisRow): Promise<{ images: InsightImage[]; moments: NonNullable<InsightInput['key_moments']> }> {
+  // never on drawn stick figures (keypoints imports): only frames from the real video
+  if (parseJson(resultExtra, a.resultJson, 'result').stillsFromVideo !== true) return { images: [], moments: [] };
   const kfs = parseJson(storedKeyframes, a.keyframesJson, 'keyframes');
   const images: InsightImage[] = [];
   const moments: NonNullable<InsightInput['key_moments']> = [];
@@ -139,6 +142,24 @@ async function keyMomentPhotos(deps: Deps, a: AnalysisRow): Promise<{ images: In
     moments.push({ moment: k.label, foot });
   }
   return { images, moments };
+}
+
+/** Spending cap: AI-written notes this calendar month, per coach and in total. Returns a reason when over. */
+async function overMonthlyLimit(deps: Deps, coachId: string, s: { aiMonthlyLimitPerCoach: number; aiMonthlyLimitTotal: number }): Promise<string | null> {
+  if (!s.aiMonthlyLimitPerCoach && !s.aiMonthlyLimitTotal) return null;
+  const d = new Date(deps.now());
+  const monthStart = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1);
+  const rows = deps.sqlite
+    .prepare(
+      `SELECT a.coach_id AS coach, count(*) AS n FROM insights i JOIN analyses a ON a.id = i.analysis_id
+       WHERE i.source = 'llm' AND i.created_at >= ? GROUP BY a.coach_id`,
+    )
+    .all(monthStart) as { coach: string; n: number }[];
+  const mine = rows.find((r) => r.coach === coachId)?.n ?? 0;
+  const total = rows.reduce((t, r) => t + r.n, 0);
+  if (s.aiMonthlyLimitPerCoach && mine >= s.aiMonthlyLimitPerCoach) return 'This month’s AI notes limit for this coach is reached';
+  if (s.aiMonthlyLimitTotal && total >= s.aiMonthlyLimitTotal) return 'This month’s AI notes limit is reached';
+  return null;
 }
 
 export async function generateInsight(deps: Deps, a: AnalysisRow, athlete: AthleteRow): Promise<InsightRecord> {
@@ -162,6 +183,7 @@ export async function generateInsight(deps: Deps, a: AnalysisRow, athlete: Athle
   let fallbackReason: string | null = null;
   if (!provider) fallbackReason = 'No API key is set for the AI provider';
   else if (!model) fallbackReason = 'No AI model is set';
+  else fallbackReason = await overMonthlyLimit(deps, a.coachId, s);
 
   if (fallbackReason) {
     const cachedRules = existing.find((r) => r.source === 'rules');

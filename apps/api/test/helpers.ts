@@ -112,14 +112,14 @@ export function sampleAnalysis() {
   return cached;
 }
 
-export function analysisBody(athleteId: string, keepVideo = false) {
+export function analysisBody(athleteId: string, keepVideo = false, stillsFromVideo = true) {
   const { result, keypoints } = sampleAnalysis();
   return {
     athleteId,
     view: 'side',
     surface: 'treadmill',
     speedKmh: 10,
-    result: JSON.parse(JSON.stringify(result)),
+    result: { ...JSON.parse(JSON.stringify(result)), stillsFromVideo },
     keypoints,
     keyframes: result.keyframes.map((k) => ({ ...k, dataUrl: JPEG_DATA_URL })),
     keepVideo,

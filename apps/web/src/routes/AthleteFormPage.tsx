@@ -125,7 +125,10 @@ export function AthleteFormPage() {
             <div className="stack-2">
               <label className="check-row">
                 <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} aria-describedby="consent-err" />
-                <span>The athlete has agreed to be filmed and to have their running analysed and stored in Stridewise.</span>
+                <span>
+                  The athlete has agreed to be filmed and to have their running analysed and stored in Stridewise, including measurements being sent to an
+                  AI service to write coaching notes. See the <a href="/privacy" target="_blank" rel="noreferrer">privacy notice</a>.
+                </span>
               </label>
               {errors.consent && (
                 <span className="error-text" id="consent-err" role="alert">

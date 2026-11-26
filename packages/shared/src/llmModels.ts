@@ -7,10 +7,10 @@ export type ClaudeModelOption = { id: string; label: string; note: string };
 export const ANTHROPIC_DEFAULT_MODEL = 'claude-opus-5-5';
 
 export const ANTHROPIC_MODELS: ClaudeModelOption[] = [
-  { id: 'claude-opus-5-5', label: 'Claude Opus 5.5', note: 'Recommended default. $4 / $20 per million tokens in / out.' },
-  { id: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5', note: 'Fast and capable. $2 / $10 per million tokens.' },
-  { id: 'claude-haiku-5-5', label: 'Claude Haiku 5.5', note: 'Fastest and lowest cost. $0.10 / $0.50 per million tokens.' },
-  { id: 'claude-fable-5-2', label: 'Claude Fable 5.2', note: 'Most capable, highest cost. $8 / $40 per million tokens.' },
+  { id: 'claude-opus-5-5', label: 'Claude Opus 5.5', note: 'Recommended default. Higher cost.' },
+  { id: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5', note: 'Fast and capable. Medium cost.' },
+  { id: 'claude-haiku-5-5', label: 'Claude Haiku 5.5', note: 'Fastest and lowest cost.' },
+  { id: 'claude-fable-5-2', label: 'Claude Fable 5.2', note: 'Most capable, highest cost.' },
   { id: 'claude-opus-5', label: 'Claude Opus 5 (previous)', note: 'Previous Opus.' },
   { id: 'claude-sonnet-5', label: 'Claude Sonnet 5 (previous)', note: 'Previous Sonnet.' },
   { id: 'claude-haiku-4-5', label: 'Claude Haiku 4.5 (previous)', note: 'Previous Haiku.' },

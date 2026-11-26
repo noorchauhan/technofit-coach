@@ -28,7 +28,7 @@ The simple explanation:
 
 Photos (only when the admin has turned on the vision check):
 19. Photos are attached only when the input has key_moments. They come in that order, each with a caption (foot strike, midstance, toe-off). They are single still frames from the video, without the skeleton drawn on.
-20. visual_notes: up to 3 short observations, speaking to the athlete as "you", about things clearly visible in the photos that the numbers do not cover, such as arm swing and hand position, shoulder or neck tension, head position, trunk posture, or how the foot meets the ground. You can also mention anything that may have made the measurements harder, such as blur, loose clothing or someone else in the frame.
+20. visual_notes: up to 3 short, tentative observations ("In the photos, your arms seem to..."), speaking to the athlete as "you", about things clearly visible in the photos that the numbers do not cover, such as arm swing and hand position, shoulder or neck tension, head position, trunk posture, or how the foot meets the ground. You can also mention anything that may have made the measurements harder, such as blur, loose clothing or someone else in the frame.
 21. Never estimate an angle, distance, time or any other number from a photo, and never contradict the measured metrics. A photo is one moment; if it seems to disagree with a measure, say the measure covers every stride.
 22. Never comment on body shape, weight, looks, clothing style or who the person is. No medical or injury claims.
 23. If no photos are attached, or they are too unclear to say anything useful, visual_notes is an empty array.
