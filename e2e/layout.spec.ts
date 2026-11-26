@@ -64,10 +64,22 @@ test('run tabs: summary fits, every tab passes the layout checks', async ({ page
   const athleteUrl = await page.locator('a[aria-label^="Back to"]').first().getAttribute('href');
   await page.goto(athleteUrl!);
   await expect(page.getByRole('heading', { level: 1, name: 'Layout Runner' })).toBeVisible();
-  await expect(page.getByText('Working on')).toBeVisible();
+  await expect(page.getByText('Working on').first()).toBeVisible();
   await expect(page.getByRole('link', { name: /· latest/ })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Compare runs' })).toBeDisabled();
-  await expectGoodLayout(page, 'athlete');
+  if (page.viewportSize()!.width >= 1024) {
+    // screen A: athletes | runs | "Choose a run"; picking a run opens it in column 3 without a reload
+    await expect(page.getByRole('complementary', { name: 'Athletes' })).toBeVisible();
+    await expect(page.getByText('Choose a run')).toBeVisible();
+    await page.evaluate(() => ((window as unknown as { __noReload: boolean }).__noReload = true));
+    await page.getByRole('link', { name: /· latest/ }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Run report' })).toBeVisible();
+    expect(await page.evaluate(() => (window as unknown as { __noReload?: boolean }).__noReload)).toBe(true);
+    await expect(page.getByRole('link', { name: /· latest/ })).toHaveAttribute('aria-current', 'true');
+    await expectGoodLayout(page, 'workspace with a run');
+  } else {
+    await expect(page.getByRole('button', { name: 'Compare runs' })).toBeDisabled();
+    await expectGoodLayout(page, 'athlete');
+  }
 });
 
 test('coach home: 60 athletes, search as you type, groups, layout', async ({ page }, info) => {

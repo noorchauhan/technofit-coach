@@ -10,6 +10,7 @@ import { AthletesPage } from './routes/AthletesPage';
 import { AthleteFormPage } from './routes/AthleteFormPage';
 import { AthletePage } from './routes/AthletePage';
 import { ReportPage, RunIndex } from './routes/ReportPage';
+import { Workspace } from './routes/Workspace';
 import { RunSummary } from './routes/run/RunSummary';
 import { RunMeasures } from './routes/run/RunMeasures';
 import { RunVideo } from './routes/run/RunVideo';
@@ -83,18 +84,21 @@ export function App() {
                   </RequireAuth>
                 }
               >
-                <Route path="/athletes" element={<AthletesPage />} />
+                {/* squad, athlete and run: one screen each on phones, three columns from 1024 px */}
+                <Route element={<Workspace />}>
+                  <Route path="/athletes" element={<AthletesPage />} />
+                  <Route path="/athletes/:id" element={<AthletePage />} />
+                  <Route path="/analyses/:id" element={<ReportPage />}>
+                    <Route index element={<RunIndex />} />
+                    <Route path="summary" element={<RunSummary />} />
+                    <Route path="measures" element={<RunMeasures />} />
+                    <Route path="video" element={<RunVideo />} />
+                    <Route path="drills" element={<RunDrills />} />
+                  </Route>
+                </Route>
                 <Route path="/athletes/new" element={<AthleteFormPage />} />
-                <Route path="/athletes/:id" element={<AthletePage />} />
                 <Route path="/athletes/:id/edit" element={<AthleteFormPage />} />
                 <Route path="/analyse" element={<AnalysePage />} />
-                <Route path="/analyses/:id" element={<ReportPage />}>
-                  <Route index element={<RunIndex />} />
-                  <Route path="summary" element={<RunSummary />} />
-                  <Route path="measures" element={<RunMeasures />} />
-                  <Route path="video" element={<RunVideo />} />
-                  <Route path="drills" element={<RunDrills />} />
-                </Route>
                 <Route path="/analyses/:id/metric/:key" element={<MetricPage />} />
                 <Route path="/account" element={<AccountPage />} />
               </Route>

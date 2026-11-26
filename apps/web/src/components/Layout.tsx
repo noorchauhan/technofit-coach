@@ -30,8 +30,10 @@ export function AppNav() {
         Stridewise
       </Link>
       <NavLink to="/athletes">Athletes</NavLink>
-      <NavLink to="/analyse">New analysis</NavLink>
       <span className="spacer" />
+      <Link to="/analyse" className="btn btn-primary btn-small">
+        New analysis
+      </Link>
       <NavLink to="/account" className="small">
         Coach {user?.name}
       </NavLink>

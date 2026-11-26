@@ -305,3 +305,73 @@
   align-items: center;
   min-height: 44px;
 }
+
+/* ================= desktop workspace (screen A, 1024 px and wider) ================= */
+.workspace {
+  display: grid;
+  grid-template-columns: minmax(240px, 300px) minmax(300px, 380px) minmax(0, 1fr);
+  align-items: start;
+  min-height: calc(100vh - 64px);
+}
+.ws-col {
+  min-width: 0;
+  padding: var(--space-6) var(--space-4);
+  max-height: calc(100vh - 64px);
+  overflow-y: auto;
+  position: sticky;
+  top: 0;
+}
+.ws-col1 {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  background: var(--paper);
+  border-right: 1px solid var(--line);
+}
+.ws-col2 {
+  border-right: 1px solid var(--line);
+}
+.ws-col3,
+.ws-col23 {
+  max-height: none;
+  position: static;
+  overflow: visible;
+  padding: 0;
+}
+.ws-col23 {
+  grid-column: 2 / span 2;
+}
+.ws-col3 .page,
+.ws-col23 .page {
+  max-width: none;
+}
+.ws-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-4);
+  padding: var(--space-10) var(--space-6);
+}
+.ws-athlete-name {
+  margin: 0;
+  font: 600 36px/40px var(--font-display);
+}
+.ws-athlete-name a {
+  color: var(--ink);
+  text-decoration: none;
+}
+.ws-runs .mono {
+  color: var(--ink-muted);
+}
+.btn-small {
+  min-height: 44px;
+  padding: 0 var(--space-4);
+}
+.ws-athlete-name a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+.ws-col1 .mono {
+  color: var(--ink-muted);
+}

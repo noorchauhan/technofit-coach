@@ -15,6 +15,7 @@ import { Status, TabBar, type Tone } from '../components/v2';
 import { PdfButton } from '../pdf/PdfButton';
 import { fmtDate, fmtDateTime, firstName, useAsync, useDocumentTitle } from '../lib/useAsync';
 import type { RunCtx } from './run/context';
+import { useWorkspace } from './Workspace';
 
 const QUALITY: Record<'good' | 'fair' | 'poor', { tone: Tone; word: string }> = {
   good: { tone: 'within', word: 'Good video' },
@@ -88,6 +89,11 @@ export function ReportPage() {
   const [insightError, setInsightError] = useState<string | null>(null);
   const [shareOpen, setShareOpen] = useState(false);
   const requested = useRef<string | null>(null);
+  // the desktop workspace shows this athlete's runs beside the report
+  const { setRunAthlete } = useWorkspace();
+  useEffect(() => {
+    if (d?.athleteId) setRunAthlete(d.athleteId);
+  }, [d?.athleteId, setRunAthlete]);
   const { kp, err: kpError } = useKeypoints(d?.hasKeypoints ? `/api/analyses/${encodeURIComponent(id)}/keypoints` : null);
 
   const loadInsight = useCallback(
