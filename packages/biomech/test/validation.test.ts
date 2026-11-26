@@ -21,7 +21,7 @@ describe('validation tools', () => {
 
   it('matches engine events to labels on synthetic truth', () => {
     const r = synthGait({ fps: 120, noisePx: 1 });
-    const res = analyse(r.frames, { heightCm: 175 }, DEFAULT_BANDS, { view: 'side', surface: 'treadmill' });
+    const res = analyse(r.frames, { heightCm: 175 }, DEFAULT_BANDS, { view: 'side', surface: 'treadmill', eventMethod: 'stridewise' });
     const { matched, missed } = matchEvents(res.events, r.truth.events);
     expect(matched.length).toBeGreaterThan(30);
     const strikes = matched.filter((m) => m.type === 'strike').map((m) => Math.abs(m.errMs));

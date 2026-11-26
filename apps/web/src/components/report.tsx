@@ -275,7 +275,7 @@ export function ReportBody({
       <DrillsSection drills={drills} />
       <p className="small">
         Measured with engine {d.engineVersion}
-        {d.eventMethod === 'ochy' ? ' using the published Ochy event method' : ''}
+        {d.eventMethod === 'stridewise' ? ' using foot-height events' : ''}
         {d.promptVersion ? `, notes prompt ${d.promptVersion}` : ''}. A coaching aid from one camera, not a medical assessment.
       </p>
     </>

@@ -1,11 +1,13 @@
 import { analyse, DEFAULT_BANDS, synthGait, type SynthOptions } from '../src/index';
 
-export function runSide(o: SynthOptions) {
+/** Synthetic timing tests target the foot-based detector (the Phase 1 synthetic gate); real-data tests use the default. */
+export function runSide(o: SynthOptions & { eventMethod?: 'stridewise' | 'ochy' } = {}) {
   const r = synthGait(o);
   const speedKmh = r.truth.speedMs * 3.6;
   const res = analyse(r.frames, { heightCm: o.heightCm ?? 175, speedKmh }, DEFAULT_BANDS, {
     view: 'side',
     surface: o.surface ?? 'treadmill',
+    eventMethod: o.eventMethod ?? 'stridewise',
   });
   const m = (k: string) => res.metrics.find((x) => x.key === k);
   return { r, res, m };

@@ -17,7 +17,7 @@ describe('keypoints file', () => {
 
   it('the stored fixture still analyses to the same numbers', () => {
     const { frames } = decodeKeypoints(fixture);
-    const res = analyse(frames, { heightCm: 175, speedKmh: 8.6 }, DEFAULT_BANDS, { view: 'side', surface: 'treadmill' });
+    const res = analyse(frames, { heightCm: 175, speedKmh: 8.6 }, DEFAULT_BANDS, { view: 'side', surface: 'treadmill', eventMethod: 'stridewise' });
     const m = (k: string) => res.metrics.find((x) => x.key === k)!;
     expect(Math.abs(m('cadence').value - 170)).toBeLessThanOrEqual(1);
     expect(Math.abs(m('ground_contact_time').value - 250)).toBeLessThanOrEqual(10);

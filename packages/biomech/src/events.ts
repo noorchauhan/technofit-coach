@@ -431,6 +431,15 @@ function medianFilter(x: number[], win = 5): number[] {
 export const OCHY_CONFIG = {
   cutoffHz: 4, // Ochy white paper: median filter, then low-pass Butterworth at 4 Hz
   pelvisOffsetS: 0.015, // Milner & Paquette 2015: pelvis event lags contact by about 3 frames at 200 Hz
+  /**
+   * Speed calibration against force plates (Fukuchi et al. 2017, CC BY 4.0: 6 runners, 2.5 / 3.5 / 4.5 m/s,
+   * vertical GRF > 20 N). Residual bias (ms) = a + b * (speed_kmh - 12.6): the pelvis event lags more at slow
+   * speed and peak knee extension drifts later at fast speed (ML_RESEARCH §2.3). Leave-one-runner-out:
+   * contact-time MAE 20 -> 14 ms at 60 fps, 19 -> 14 ms at 150 fps. Recalibrate as labelled clips arrive.
+   */
+  strikeBiasMs: { a: 0.6, b: -3.1 },
+  toeoffBiasMs: { a: 2.2, b: 3.5 },
+  calibrationSpeedRangeKmh: [8, 18] as [number, number],
 };
 
 /**
@@ -441,8 +450,17 @@ export const OCHY_CONFIG = {
  *   toe-off  Fellin et al. 2010: peak knee extension (first knee-flexion minimum after the stance flexion peak)
  * No learned model. Kept alongside the default detector so the two can be compared on the same data.
  */
-export function detectSideEventsOchy(sig: Signals, cfg: EventConfig = DEFAULT_EVENT_CONFIG): { steps: Step[]; strideS: number } {
+export function detectSideEventsOchy(
+  sig: Signals,
+  cfg: EventConfig = DEFAULT_EVENT_CONFIG,
+  speedKmh?: number,
+): { steps: Step[]; strideS: number } {
   const { fs } = sig;
+  // speed-dependent calibration (no speed known: the offsets at the reference speed)
+  const [vLo, vHi] = OCHY_CONFIG.calibrationSpeedRangeKmh;
+  const dv = speedKmh && Number.isFinite(speedKmh) ? Math.min(vHi, Math.max(vLo, speedKmh)) - 12.6 : 0;
+  const fsCorr = ((OCHY_CONFIG.strikeBiasMs.a + OCHY_CONFIG.strikeBiasMs.b * dv) / 1000) * fs;
+  const toCorr = ((OCHY_CONFIG.toeoffBiasMs.a + OCHY_CONFIG.toeoffBiasMs.b * dv) / 1000) * fs;
   const fc = Math.min(OCHY_CONFIG.cutoffHz, fs / 5);
   const f = (x: number[]) => lowpassNaN4(medianFilter(x, 5), fs, fc);
   const R = sig.raw;
@@ -468,7 +486,7 @@ export function detectSideEventsOchy(sig: Signals, cfg: EventConfig = DEFAULT_EV
   const raw: Step[] = [];
   for (const p of peaks) {
     if (p < 2 || p > sig.n - 3) continue;
-    const fsIdx = parabolic(hipVy, p) - OCHY_CONFIG.pelvisOffsetS * fs; // published offset only
+    const fsIdx = parabolic(hipVy, p) - OCHY_CONFIG.pelvisOffsetS * fs - fsCorr;
     const i = Math.round(fsIdx);
     const relL = ankleX.L[i] - hipX[i],
       relR = ankleX.R[i] - hipX[i];
@@ -484,7 +502,7 @@ export function detectSideEventsOchy(sig: Signals, cfg: EventConfig = DEFAULT_EV
         break;
       }
     if (iExt < 0) continue;
-    const toIdx = parabolicMin(kf, iExt);
+    const toIdx = parabolicMin(kf, iExt) - toCorr;
     raw.push({ foot: side, fsIdx, toIdx, fsMs: idxToMs(sig, fsIdx), toMs: idxToMs(sig, toIdx), quality: 0.8 });
   }
   return { steps: validate(raw, cfg), strideS: 2 * step };

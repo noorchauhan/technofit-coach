@@ -24,7 +24,7 @@ export default function LabPage() {
   const [height, setHeight] = useState('175');
   const [speed, setSpeed] = useState('10');
   const [seconds, setSeconds] = useState('15');
-  const [method, setMethod] = useState<'stridewise' | 'ochy'>('stridewise');
+  const [method, setMethod] = useState<'stridewise' | 'ochy'>('ochy');
   const [view, setView] = useState<'side' | 'back'>('side');
   const [surface, setSurface] = useState<'treadmill' | 'overground'>('treadmill');
   const [model, setModel] = useState<'full' | 'lite'>('full');
@@ -102,8 +102,8 @@ export default function LabPage() {
               value={method}
               onChange={setMethod}
               options={[
-                { value: 'stridewise', label: 'Stridewise (default)' },
-                { value: 'ochy', label: 'Ochy published' },
+                { value: 'ochy', label: 'Pelvis and knee (default)' },
+                { value: 'stridewise', label: 'Foot height' },
               ]}
             />
           </div>

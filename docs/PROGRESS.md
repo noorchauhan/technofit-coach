@@ -62,3 +62,8 @@
 - `/lab/label`: frame-by-frame stepping on real timestamps, keyboard marking of left/right strike and toe-off, label export.
 - `pnpm compare`: engine vs labels or wearable CSV. Prints bias, 95% limits of agreement, MAE and RMSE per metric, event timing errors, and pass/fail against the phase 7 targets. Statistics live in `packages/biomech/src/validation.ts` (tested).
 - Next for the humans: label 3+ real clips, run `pnpm compare`, set `fsOffsetS`/`toOffsetS` from the measured bias, bump `ENGINE_VERSION`, and have the reference ranges reviewed.
+
+## Force-plate validation (2026-11-26)
+
+- Real runners against force plates (Fukuchi 2017, 6 runners × 3 speeds; markers projected to a side camera at 60 and 150 fps). Default (Ochy) method, after speed calibration: cadence MAE 0.05 spm; contact time MAE 12 ms per trial and 13 ms per step (held-out 14 ms); foot strike angle MAE 2.3–2.5°. Details and limits in `docs/DECISIONS.md`.
+- Default event method is now the Ochy method, speed-calibrated. `ENGINE_VERSION` 1.3.0. Force-plate gate tests on two fixtures (9 and 16 km/h). 177 tests pass.

@@ -54,9 +54,19 @@ export type { SynthOptions, SynthResult, SynthTruth } from './synth/gait';
 export * as filters from './filters';
 export * as angles from './angles';
 
-function safeOchySteps(sig: Signals): Step[] | undefined {
+/** Overground speed from the hips' horizontal travel (treadmill clips barely travel and return undefined). */
+function estimateSpeedKmh(sig: Signals): number | undefined {
+  const x = sig.evt[23].x.map((v, i) => (v + sig.evt[24].x[i]) / 2);
+  const v: number[] = [];
+  for (let i = 1; i < x.length; i++) if (Number.isFinite(x[i]) && Number.isFinite(x[i - 1])) v.push((x[i] - x[i - 1]) * sig.fs * sig.mPerPx);
+  if (v.length < 10) return undefined;
+  const s = v.sort((a, b) => a - b)[v.length >> 1] * 3.6;
+  return s > 3 ? s : undefined;
+}
+
+function safeOchySteps(sig: Signals, speed?: number): Step[] | undefined {
   try {
-    return detectSideEventsOchy(sig).steps;
+    return detectSideEventsOchy(sig, undefined, speed).steps;
   } catch {
     return undefined;
   }
@@ -105,9 +115,19 @@ export function analyse(frames: Frame[], athlete: AthleteInput, bands: Band[], o
   const shake = shakeCheck(sig);
   const multi = multiPersonCheck(options.multiPersonFrames ?? 0, frames.length);
 
+  // Default: Ochy's published method (Milner & Paquette strike, Fellin toe-off), speed-calibrated on force plates.
+  // It timed events better than the foot-based detector on real runners (docs/DECISIONS.md).
+  const method = options.eventMethod ?? 'ochy';
+  const speedForCalibration = athlete.speedKmh ?? estimateSpeedKmh(sig);
   let steps: Step[];
   try {
-    steps = (view === 'back' ? detectBackEvents(sig) : options.eventMethod === 'ochy' ? detectSideEventsOchy(sig) : detectSideEvents(sig)).steps;
+    steps = (
+      view === 'back'
+        ? detectBackEvents(sig)
+        : method === 'ochy'
+          ? detectSideEventsOchy(sig, undefined, speedForCalibration)
+          : detectSideEvents(sig)
+    ).steps;
   } catch {
     steps = [];
   }
@@ -129,7 +149,7 @@ export function analyse(frames: Frame[], athlete: AthleteInput, bands: Band[], o
           feetVisible: feet.status !== 'fail',
           // cadence from Ochy's pelvis-based steps: on real phone keypoints it matched marker cadence
           // with MAE 0.37 spm vs 0.79 for foot-based steps (docs/DECISIONS.md)
-          cadenceSteps: options.eventMethod === 'ochy' ? steps : safeOchySteps(sig),
+          cadenceSteps: method === 'ochy' ? steps : safeOchySteps(sig, speedForCalibration),
         })
       : backMetrics(sig, steps);
 
@@ -209,7 +229,7 @@ export function analyse(frames: Frame[], athlete: AthleteInput, bands: Band[], o
     keyframes,
     score: formScore(scoreItems),
     curves: view === 'side' ? cycleCurves(sig, steps) : undefined,
-    eventMethod: view === 'side' ? (options.eventMethod ?? 'stridewise') : undefined,
+    eventMethod: view === 'side' ? method : undefined,
     scale: { mPerPx: sig.mPerPx, legPx: sig.legPx, groundSlopeDeg: sig.groundSlopeDeg, direction: sig.dir },
   };
 }
