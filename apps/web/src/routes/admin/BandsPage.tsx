@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
-import { metricName, type BandRow } from '@stridewise/shared';
+import { metricName, rangeText, type AdminBandRow as BandRow } from '@stridewise/shared';
+import { ListRow } from '../../components/v2';
+import { fmtDateTime } from '../../lib/useAsync';
 import { DEFAULT_BANDS } from '@stridewise/biomech';
 import { api, errorMessage } from '../../api/client';
 import { ErrorState, Loading, Notice } from '../../components/ui';
@@ -26,15 +28,18 @@ export function BandsPage() {
   const upd = (i: number, k: keyof BandRow, v: string) =>
     setRows((rs) => rs.map((r, j) => (j === i ? { ...r, [k]: NUM.includes(k) ? (v === '' || v === '-' ? (v as unknown as number) : Number(v)) : v } : r)));
 
-  const save = async () => {
+  const [open, setOpen] = useState<string | null>(null);
+  const keyOf = (r: BandRow) => `${r.metric_key}:${r.view}`;
+  /** Saves one measure's range (the edit panel's own Save). */
+  const save = async (only?: string) => {
     setMsg(null);
-    const bad = rows.find((r) => NUM.some((k) => !Number.isFinite(Number(r[k]))) || Number(r.low) > Number(r.high));
+    const bad = rows.filter((r) => !only || keyOf(r) === only).find((r) => NUM.some((k) => !Number.isFinite(Number(r[k]))) || Number(r.low) > Number(r.high));
     if (bad) {
       setMsg({ kind: 'error', text: `Check ${metricName(bad.metric_key)} (${bad.view}): numbers must be valid and low must not exceed high.` });
       return;
     }
     const norm = (r: BandRow) => ({ ...r, ...Object.fromEntries(NUM.map((k) => [k, Number(r[k])])) }) as BandRow;
-    const changed = rows.map(norm).filter((r) => {
+    const changed = rows.filter((r) => !only || keyOf(r) === only).map(norm).filter((r) => {
       const o = res.data?.find((x) => x.metric_key === r.metric_key && x.view === r.view);
       return !o || JSON.stringify(norm(o)) !== JSON.stringify(r);
     });
@@ -44,8 +49,8 @@ export function BandsPage() {
     }
     setBusy(true);
     try {
-      const saved = await api.putBands(changed);
-      res.setData(saved);
+      await api.putBands(changed);
+      res.reload(); // picks up who changed it, and when
       setMsg({
         kind: 'info',
         text: `Saved ${changed.length} range${changed.length > 1 ? 's' : ''}. New analyses use them; saved reports keep the ranges they were judged with. Each change is in Activity.`,
@@ -68,16 +73,16 @@ export function BandsPage() {
             convention rows are starting defaults. Have a physiotherapist or biomechanist review them.
           </p>
         </div>
-        <button type="button" className="btn btn-primary" onClick={save} disabled={busy || !rows.length}>
-          {busy ? 'Saving…' : 'Save ranges'}
-        </button>
       </header>
       {msg && <Notice kind={msg.kind}>{msg.text}</Notice>}
       {res.loading && <Loading />}
       {res.error && <ErrorState message={res.error} onRetry={res.reload} />}
       <div className="stack">
-        {rows.map((r, i) => (
-          <fieldset key={`${r.metric_key}-${r.view}`} className="card card-gap band-row">
+        {/* one row per measure; tapping opens its own edit panel (130 inputs on one page before) */}
+        {rows.map((r, i) =>
+          open === keyOf(r) ? (
+            <div key={keyOf(r)}>
+          <fieldset className="card card-gap band-row">
             <legend className="heading">
               {metricName(r.metric_key)} <span className="small">· {r.view} view · {r.unit ?? ''}</span>{' '}
               <span className="chip">{r.source === 'verified' ? 'Verified' : 'Convention'}</span>
@@ -115,8 +120,29 @@ export function BandsPage() {
                 ))}
               </div>
             </details>
+            <div className="row">
+              <button type="button" className="btn btn-primary" onClick={() => save(keyOf(r))} disabled={busy}>
+                {busy ? 'Saving…' : 'Save'}
+              </button>
+              <button type="button" className="btn btn-quiet" onClick={() => setOpen(null)}>
+                Close
+              </button>
+            </div>
+            <span className="small">
+              {r.updated_by && r.updated_at ? `Last changed by ${r.updated_by}, ${fmtDateTime(r.updated_at)}.` : 'Not changed since setup.'}
+            </span>
           </fieldset>
-        ))}
+            </div>
+          ) : (
+            <ListRow
+              key={keyOf(r)}
+              title={metricName(r.metric_key)}
+              detail={`${r.view} view · ${rangeText(r.metric_key, [Number(r.low), Number(r.high)])}${isEdited(r) ? ' · not saved' : ''}`}
+              aside={r.source === 'verified' ? 'Verified' : 'Convention'}
+              onClick={() => setOpen(keyOf(r))}
+            />
+          ),
+        )}
       </div>
     </main>
   );

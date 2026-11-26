@@ -1,12 +1,13 @@
 import { useState, type FormEvent } from 'react';
-import type { User } from '@stridewise/shared';
+import type { AdminUser as User } from '@stridewise/shared';
+import { Chip, ChipGroup } from '../../components/v2';
 import { api, errorMessage } from '../../api/client';
 import { useAuth } from '../../auth/AuthContext';
 import { ErrorState, Field, Loading, Notice } from '../../components/ui';
 import { fmtDate, useAsync, useDocumentTitle } from '../../lib/useAsync';
 
 function Status({ u }: { u: User }) {
-  const s = !u.isActive ? ['dot-outside', 'Deactivated'] : u.mustChangePassword ? ['dot-close', 'Must set password'] : ['dot-within', 'Active'];
+  const s = !u.isActive ? ['dot-outside', 'Deactivated'] : u.mustChangePassword ? ['dot-close', 'Awaiting first login'] : ['dot-within', 'Active'];
   return (
     <span className="state">
       <span className={`dot ${s[0]}`} aria-hidden="true" />
@@ -62,6 +63,7 @@ export function CoachesPage() {
   const [actionErr, setActionErr] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<{ id: string; action: 'deactivate' | 'reset_password' | 'delete' } | null>(null);
   const [deleted, setDeleted] = useState<string | null>(null);
+  const [filter, setFilter] = useState<'active' | 'waiting' | 'off'>('active');
 
   const remove = async (u: User) => {
     setBusy(u.id);
@@ -91,6 +93,7 @@ export function CoachesPage() {
     try {
       const r = await api.createCoach(name.trim(), username.trim().toLowerCase(), email.trim());
       setOtp({ who: r.user.name, password: r.oneTimePassword });
+      setFilter('waiting'); // the new account waits for its first login
       setName('');
       setEmail('');
       setUsername('');
@@ -117,7 +120,10 @@ export function CoachesPage() {
     }
   };
 
-  const list = (users.data ?? []).slice().sort((a, b) => Number(b.role === 'admin') - Number(a.role === 'admin') || a.name.localeCompare(b.name));
+  const all = (users.data ?? []).slice().sort((a, b) => Number(b.role === 'admin') - Number(a.role === 'admin') || a.name.localeCompare(b.name));
+  const groupOf = (u: User) => (!u.isActive ? 'off' : u.mustChangePassword ? 'waiting' : 'active');
+  const counts = { active: all.filter((u) => groupOf(u) === 'active').length, waiting: all.filter((u) => groupOf(u) === 'waiting').length, off: all.filter((u) => groupOf(u) === 'off').length };
+  const list = all.filter((u) => groupOf(u) === filter);
 
   return (
     <main className="page" id="main">
@@ -133,12 +139,23 @@ export function CoachesPage() {
           {actionErr && <Notice kind="error">{actionErr}</Notice>}
           {deleted && <Notice kind="info">{deleted}</Notice>}
           {users.data && (
+            <ChipGroup label="Show accounts">
+              <Chip label="Active" count={counts.active} active={filter === 'active'} onClick={() => setFilter('active')} />
+              <Chip label="Awaiting first login" count={counts.waiting} active={filter === 'waiting'} onClick={() => setFilter('waiting')} />
+              <Chip label="Deactivated" count={counts.off} active={filter === 'off'} onClick={() => setFilter('off')} />
+            </ChipGroup>
+          )}
+          <p className="small">You see counts only: never athletes, reports or video.</p>
+          {users.data && list.length === 0 && <p className="small">No accounts in this group.</p>}
+          {users.data && list.length > 0 && (
             <div className="table-wrap">
-              <table className="table table-stack">
+              <table className="table table-stack table-stack-768">
                 <thead>
                   <tr>
                     <th scope="col">Account</th>
                     <th scope="col">Status</th>
+                    <th scope="col">Athletes</th>
+                    <th scope="col">Runs this month</th>
                     <th scope="col">Last login</th>
                     <th scope="col">Actions</th>
                   </tr>
@@ -156,6 +173,12 @@ export function CoachesPage() {
                       </td>
                       <td data-label="Status">
                         <Status u={u} />
+                      </td>
+                      <td data-label="Athletes" className="mono">
+                        {u.role === 'admin' ? '—' : u.athleteCount}
+                      </td>
+                      <td data-label="Runs this month" className="mono">
+                        {u.role === 'admin' ? '—' : u.runsThisMonth}
                       </td>
                       <td data-label="Last login" className={u.lastLoginAt ? 'mono' : 'small'}>
                         {u.lastLoginAt ? fmtDate(u.lastLoginAt) : 'Never'}

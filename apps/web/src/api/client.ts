@@ -64,7 +64,7 @@ export const api = {
     request('/api/auth/change-password', S.user, { method: 'POST', body: currentPassword ? { currentPassword, newPassword } : { newPassword } }),
 
   // admin
-  users: () => request('/api/admin/users', z.array(S.user)),
+  users: () => request('/api/admin/users', z.array(S.adminUser)),
   createCoach: (name: string, username: string, email: string) =>
     request('/api/admin/users', S.createCoachResponse, { method: 'POST', body: { name, username, ...(email ? { email } : {}) } }),
   support: () => request('/api/auth/support', z.object({ email: z.string().nullable() })),
@@ -74,7 +74,7 @@ export const api = {
   pdfDesign: (base: string) => request(`${base}/pdf-design`, S.pdfDesign),
   patchUser: (id: string, action: 'deactivate' | 'reactivate' | 'reset_password') =>
     request(`/api/admin/users/${encodeURIComponent(id)}`, S.patchUserResponse, { method: 'PATCH', body: { action } }),
-  adminBands: () => request('/api/admin/bands', z.array(S.band)),
+  adminBands: () => request('/api/admin/bands', z.array(S.adminBand)),
   activity: () => request('/api/admin/activity', z.object({ usage: z.array(z.record(z.string(), z.any())), events: z.array(z.record(z.string(), z.any())) })),
   athleteShares: (id: string) =>
     request(

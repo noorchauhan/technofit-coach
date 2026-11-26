@@ -89,3 +89,18 @@ describe('athlete share links (screen C)', () => {
     expect((await t.req('GET', `/api/athletes/${athleteId}/shares`, { cookie: b.cookie })).status).toBe(404);
   });
 });
+
+describe('admin account list (screen G)', () => {
+  it('has athlete and run counts per coach, and no athlete fields', async () => {
+    const admin = await t.adminCookie();
+    const a = await t.coach('Coach A', 'a@example.test');
+    const athleteId = (await t.athlete(a.cookie, 'Secret Name')).id;
+    await t.analysis(a.cookie, athleteId);
+    const res = await t.req('GET', '/api/admin/users', { cookie: admin });
+    const text = await res.text();
+    const row = JSON.parse(text).find((u: { username: string }) => u.username === 'coach-a');
+    expect(row).toMatchObject({ athleteCount: 1, runsThisMonth: 1 });
+    expect(text).not.toContain('Secret Name');
+    expect(text).not.toContain(athleteId);
+  });
+});

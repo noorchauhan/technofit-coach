@@ -58,6 +58,9 @@ export const user = z.object({
   lastLoginAt: z.number().nullable(),
 });
 export type User = z.infer<typeof user>;
+/** Admin list of accounts: counts only, never athlete names, reports or video. */
+export const adminUser = user.extend({ athleteCount: z.number().int(), runsThisMonth: z.number().int() });
+export type AdminUser = z.infer<typeof adminUser>;
 
 // ---------- admin ----------
 export const createCoachBody = z.object({
@@ -92,6 +95,9 @@ export const band = z.object({
   source: z.enum(['verified', 'convention']).optional(),
 });
 export type BandRow = z.infer<typeof band>;
+/** Admin view of a range: who changed it last, and when (GET /api/admin/bands only). */
+export const adminBand = band.extend({ updated_at: z.number().nullable().optional(), updated_by: z.string().nullable().optional() });
+export type AdminBandRow = z.infer<typeof adminBand>;
 export const putBandsBody = z.object({ bands: z.array(band.refine((b) => b.low <= b.high, 'Low must not exceed high')).max(100) });
 
 export const drillLevel = z.enum(['all', 'intermediate', 'advanced']);

@@ -443,3 +443,57 @@
   padding-top: var(--space-4);
   border-top: 1px solid var(--line);
 }
+
+/* admin coach table: stacked cards up to 767 px */
+@media (max-width: 767px) {
+  .table-stack-768 thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+  .table-stack-768,
+  .table-stack-768 tbody,
+  .table-stack-768 tr,
+  .table-stack-768 td {
+    display: block;
+    width: 100%;
+  }
+  .table-stack-768 tr {
+    padding: var(--space-4) 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .table-stack-768 td {
+    border: 0;
+    padding: 4px 0;
+  }
+  .table-stack-768 td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    font: var(--text-label);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--ink-muted);
+  }
+  .table-stack-768 .link-btn {
+    min-height: 44px;
+  }
+}
+/* admin nav on phones: every link a full 44 px target */
+.admin-nav a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  padding: 0 var(--space-2);
+}
+@media (min-width: 900px) {
+  .admin-mobile-group {
+    display: none;
+  }
+}
+.admin-mobile-group .v2-tab {
+  min-width: 44px;
+  padding: 0 4px;
+}

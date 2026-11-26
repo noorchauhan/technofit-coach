@@ -3,6 +3,7 @@ import { InstallPrompt } from './InstallPrompt';
 import type { ReactNode } from 'react';
 import { useAuth } from '../auth/AuthContext';
 import { BackIcon } from './ui';
+import { TabBar } from './v2';
 
 function LogoutButton({ className }: { className?: string }) {
   const { logout } = useAuth();
@@ -113,21 +114,24 @@ export function AdminShell() {
 
 function AdminMobileNav() {
   return (
-    <header className="mobilebar admin-mobilebar">
-      <span className="brand">Stridewise</span>
-      <span className="chip chip-volt">Admin</span>
-      <span className="bar-title" />
-      <LogoutButton />
-      <nav aria-label="Admin sections" className="row">
-        <NavLink to="/admin" end>
-          Coaches
-        </NavLink>
-        <NavLink to="/admin/bands">Ranges</NavLink>
-        <NavLink to="/admin/drills">Drills</NavLink>
-        <NavLink to="/admin/settings">AI</NavLink>
-        <NavLink to="/admin/activity">Activity</NavLink>
-      </nav>
-    </header>
+    <div className="admin-mobile-group">
+      <header className="mobilebar admin-mobilebar">
+        <span className="brand">Stridewise</span>
+        <span className="chip chip-volt">Admin</span>
+        <span className="bar-title" />
+        <LogoutButton />
+      </header>
+      <TabBar
+        ariaLabel="Admin sections"
+        items={[
+          { label: 'Coaches', to: '/admin', end: true },
+          { label: 'Ranges', to: '/admin/bands' },
+          { label: 'Drills', to: '/admin/drills' },
+          { label: 'AI', to: '/admin/settings' },
+          { label: 'Activity', to: '/admin/activity' },
+        ]}
+      />
+    </div>
   );
 }
 

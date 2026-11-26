@@ -110,3 +110,14 @@ test('coach home: 60 athletes, search as you type, groups, layout', async ({ pag
   await page.getByRole('radio', { name: /^Not filmed/ }).click();
   await expect(page.getByRole('region', { name: 'Recently filmed' })).toHaveCount(0);
 });
+
+test('admin: coach cards, filters and ranges list pass the layout checks', async ({ page }) => {
+  await adminLogin(page);
+  await expect(page.getByRole('radio', { name: /^Active/ })).toHaveAttribute('aria-checked', 'true');
+  await expect(page.getByText('You see counts only')).toBeVisible();
+  await expectGoodLayout(page, '/admin');
+  await page.goto('/admin/bands');
+  await page.getByRole('button', { name: /^Cadence/ }).first().click();
+  await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeVisible();
+  await expectGoodLayout(page, '/admin/bands');
+});

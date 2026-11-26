@@ -27,8 +27,21 @@ admin.use('*', requireUser('admin'));
 
 // ---------- coaches ----------
 admin.get('/users', async (c) => {
-  const rows = await c.get('deps').db.select().from(users).orderBy(asc(users.createdAt));
-  return c.json(rows.map(toUser));
+  const deps = c.get('deps');
+  const rows = await deps.db.select().from(users).orderBy(asc(users.createdAt));
+  const d = new Date(deps.now());
+  const monthStart = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1);
+  // counts only: the admin never sees athletes, reports or video
+  const athletesBy = new Map(
+    (deps.sqlite.prepare('SELECT coach_id AS id, count(*) AS n FROM athletes WHERE deleted_at IS NULL GROUP BY coach_id').all() as { id: string; n: number }[]).map((r) => [r.id, r.n]),
+  );
+  const runsBy = new Map(
+    (deps.sqlite.prepare('SELECT coach_id AS id, count(*) AS n FROM analyses WHERE created_at >= ? GROUP BY coach_id').all(monthStart) as { id: string; n: number }[]).map((r) => [
+      r.id,
+      r.n,
+    ]),
+  );
+  return c.json(rows.map((u) => ({ ...toUser(u), athleteCount: athletesBy.get(u.id) ?? 0, runsThisMonth: runsBy.get(u.id) ?? 0 })));
 });
 
 admin.post('/users', async (c) => {
@@ -110,7 +123,19 @@ admin.delete('/users/:id', async (c) => {
 });
 
 // ---------- reference bands ----------
-admin.get('/bands', async (c) => c.json(await listBands(c.get('deps'))));
+admin.get('/bands', async (c) => {
+  const deps = c.get('deps');
+  // add who changed each range last, and when
+  const meta = deps.sqlite
+    .prepare('SELECT b.metric_key AS k, b.view AS v, b.updated_at AS at, u.name AS who FROM reference_bands b LEFT JOIN users u ON u.id = b.updated_by')
+    .all() as { k: string; v: string; at: number | null; who: string | null }[];
+  return c.json(
+    (await listBands(deps)).map((b) => {
+      const m = meta.find((x) => x.k === b.metric_key && x.v === b.view);
+      return { ...b, updated_at: m?.who ? m.at : null, updated_by: m?.who ?? null };
+    }),
+  );
+});
 
 admin.put('/bands', async (c) => {
   const deps = c.get('deps');
