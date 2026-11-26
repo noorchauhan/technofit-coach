@@ -19,6 +19,7 @@ import { CoachesPage } from './routes/admin/CoachesPage';
 import { BandsPage } from './routes/admin/BandsPage';
 import { DrillsPage } from './routes/admin/DrillsPage';
 import { SettingsPage } from './routes/admin/SettingsPage';
+import { ActivityPage } from './routes/admin/ActivityPage';
 
 // The analysis engine (pose model, decoder) loads only when a coach starts an analysis.
 const AnalysePage = lazy(() => import('./routes/AnalysePage'));
@@ -97,6 +98,7 @@ export function App() {
                 <Route path="/admin/bands" element={<BandsPage />} />
                 <Route path="/admin/drills" element={<DrillsPage />} />
                 <Route path="/admin/settings" element={<SettingsPage />} />
+                <Route path="/admin/activity" element={<ActivityPage />} />
               </Route>
               {/* Engine lab and labelling tools (developer tools; save nothing to the server): open during development,
                   admin-only in production so coaches never land in them. */}

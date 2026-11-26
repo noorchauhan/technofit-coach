@@ -50,6 +50,9 @@ export function AthletePage() {
                 <Link to={`/athletes/${a.id}/edit`} className="btn no-mobile">
                   Edit
                 </Link>
+                <a href={`/api/athletes/${encodeURIComponent(a.id)}/export`} download className="btn btn-quiet no-mobile">
+                  Download data
+                </a>
                 <Link to={`/analyse?athlete=${a.id}`} className="btn btn-primary">
                   New analysis
                 </Link>

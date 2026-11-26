@@ -73,6 +73,9 @@ export const api = {
   patchUser: (id: string, action: 'deactivate' | 'reactivate' | 'reset_password') =>
     request(`/api/admin/users/${encodeURIComponent(id)}`, S.patchUserResponse, { method: 'PATCH', body: { action } }),
   adminBands: () => request('/api/admin/bands', z.array(S.band)),
+  activity: () => request('/api/admin/activity', z.object({ usage: z.array(z.record(z.string(), z.any())), events: z.array(z.record(z.string(), z.any())) })),
+  shares: (id: string) => request(`/api/analyses/${encodeURIComponent(id)}/shares`, z.array(z.object({ id: z.string(), createdAt: z.number(), expiresAt: z.number() }))),
+  revokeShare: (id: string, shareId: string) => request(`/api/analyses/${encodeURIComponent(id)}/shares/${encodeURIComponent(shareId)}`, null, { method: 'DELETE' }),
   putBands: (bands: S.BandRow[]) => request('/api/admin/bands', z.array(S.band), { method: 'PUT', body: { bands } }),
   adminDrills: () => request('/api/admin/drills', z.array(S.drill)),
   createDrill: (d: z.input<typeof S.createDrillBody>) => request('/api/admin/drills', S.drill, { method: 'POST', body: d }),

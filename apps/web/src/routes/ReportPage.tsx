@@ -6,7 +6,7 @@ import { api, errorMessage } from '../api/client';
 import { MobileBar } from '../components/Layout';
 import { ErrorState, Loading } from '../components/ui';
 import { ReportBody, ReportHeader } from '../components/report';
-import { fmtDate, useAsync, useDocumentTitle, firstName } from '../lib/useAsync';
+import { fmtDate, useAsync, useDocumentTitle, firstName, fmtDateTime } from '../lib/useAsync';
 
 function ShareDialog({ id, open, onClose }: { id: string; open: boolean; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -15,18 +15,37 @@ function ShareDialog({ id, open, onClose }: { id: string; open: boolean; onClose
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [active, setActive] = useState<{ id: string; createdAt: number; expiresAt: number }[]>([]);
+  const loadActive = () =>
+    api
+      .shares(id)
+      .then(setActive)
+      .catch(() => setActive([]));
   useEffect(() => {
     const d = ref.current;
     if (!d) return;
-    if (open && !d.open) d.showModal();
+    if (open && !d.open) {
+      d.showModal();
+      void loadActive();
+    }
     if (!open && d.open) d.close();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
+  const revoke = async (shareId: string) => {
+    try {
+      await api.revokeShare(id, shareId);
+      await loadActive();
+    } catch (e) {
+      setErr(errorMessage(e));
+    }
+  };
   const create = async () => {
     setBusy(true);
     setErr(null);
     try {
       const r = await api.share(id, days);
       setLink({ url: new URL(r.url, window.location.origin).href, expiresAt: r.expiresAt });
+      void loadActive();
     } catch (e) {
       setErr(errorMessage(e));
     } finally {
@@ -49,6 +68,23 @@ function ShareDialog({ id, open, onClose }: { id: string; open: boolean; onClose
           Share this report
         </h2>
         <p className="small">Anyone with the link can view the report until it expires. It shows the athlete’s first name only and never your notes.</p>
+        {active.length > 0 && (
+          <div className="stack-2">
+            <span className="label">Links that work now</span>
+            <ul className="share-list" role="list">
+              {active.map((s) => (
+                <li key={s.id}>
+                  <span className="small">
+                    Made {fmtDateTime(s.createdAt)} · expires {fmtDateTime(s.expiresAt)}
+                  </span>
+                  <button type="button" className="link-btn link-danger" onClick={() => revoke(s.id)}>
+                    Revoke
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
         {!link ? (
           <>
             <div className="seg-group" role="radiogroup" aria-label="Link expires after">
@@ -73,7 +109,7 @@ function ShareDialog({ id, open, onClose }: { id: string; open: boolean; onClose
             <div className="secret" aria-label="Share link">
               {link.url}
             </div>
-            <span className="small">Expires {fmtDate(link.expiresAt)}.</span>
+            <span className="small">Expires {fmtDateTime(link.expiresAt)}.</span>
             <div className="row" aria-live="polite">
               <button type="button" className="btn btn-primary" onClick={copy}>
                 {copied ? 'Copied' : 'Copy link'}

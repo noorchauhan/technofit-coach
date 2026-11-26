@@ -99,6 +99,7 @@ export function AdminShell() {
         <NavLink to="/admin/bands">Reference ranges</NavLink>
         <NavLink to="/admin/drills">Drill library</NavLink>
         <NavLink to="/admin/settings">AI settings</NavLink>
+        <NavLink to="/admin/activity">Activity</NavLink>
         <span className="spacer" />
         <LogoutButton />
       </nav>
@@ -122,6 +123,7 @@ function AdminMobileNav() {
         <NavLink to="/admin/bands">Ranges</NavLink>
         <NavLink to="/admin/drills">Drills</NavLink>
         <NavLink to="/admin/settings">AI</NavLink>
+        <NavLink to="/admin/activity">Activity</NavLink>
       </nav>
     </header>
   );

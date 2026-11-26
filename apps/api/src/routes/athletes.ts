@@ -91,6 +91,55 @@ athletesRoute.delete('/:id', async (c) => {
   return c.body(null, 204);
 });
 
+/** Everything held about one athlete, as JSON, for a data request. Files (stills, video) are listed by date, not embedded. */
+athletesRoute.get('/:id/export', async (c) => {
+  const deps = c.get('deps');
+  const a = await ownAthlete(deps, c.get('user').id, c.req.param('id'));
+  const rows = await deps.db.select().from(analyses).where(eq(analyses.athleteId, a.id)).orderBy(asc(analyses.createdAt));
+  const notes = deps.sqlite.prepare('SELECT analysis_id AS id, source, output_json AS o, created_at AS at FROM insights WHERE analysis_id IN (SELECT id FROM analyses WHERE athlete_id = ?)').all(a.id) as {
+    id: string;
+    source: string;
+    o: string;
+    at: number;
+  }[];
+  const data = {
+    exportedAt: new Date(deps.now()).toISOString(),
+    athlete: {
+      name: a.name,
+      heightCm: a.heightCm,
+      weightKg: a.weightKg ?? null,
+      dateOfBirth: a.dateOfBirth ?? null,
+      typicalPaceSPerKm: a.typicalPaceSPerKm ?? null,
+      goals: a.goals ?? null,
+      notes: a.notes ?? null,
+      consentAt: a.consentAt ? new Date(a.consentAt).toISOString() : null,
+      guardianConsentAt: a.guardianConsentAt ? new Date(a.guardianConsentAt).toISOString() : null,
+      createdAt: new Date(a.createdAt).toISOString(),
+    },
+    analyses: rows.map((r) => {
+      const n = notes.find((x) => x.id === r.id);
+      return {
+        date: new Date(r.createdAt).toISOString(),
+        view: r.view,
+        surface: r.surface,
+        speedKmh: r.speedKmh,
+        fps: r.fps,
+        strides: r.strideCount,
+        engineVersion: r.engineVersion,
+        quality: JSON.parse(r.qualityJson),
+        measurements: JSON.parse(r.metricsJson),
+        coachingNotes: n ? { source: n.source, writtenAt: new Date(n.at).toISOString(), ...JSON.parse(n.o) } : null,
+        videoKept: !!r.videoRef,
+      };
+    }),
+  };
+  await audit(c, 'athlete_export', { type: 'athlete', id: a.id });
+  const file = `${a.name.replace(/[^\w-]+/g, '-').toLowerCase() || 'athlete'}-data.json`;
+  c.header('content-disposition', `attachment; filename="${file}"`);
+  c.header('cache-control', 'no-store');
+  return c.json(data);
+});
+
 athletesRoute.get('/:id/analyses', async (c) => {
   const deps = c.get('deps');
   const a = await ownAthlete(deps, c.get('user').id, c.req.param('id'));

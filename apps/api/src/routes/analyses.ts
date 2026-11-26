@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { gzipSync, gunzipSync } from 'node:zlib';
 import { createAnalysisBody, createShareBody, insightRequestBody, keypointsFile, keyframeLabel, PDF_TEMPLATES, pdfDesign } from '@stridewise/shared';
 import { randomInt } from 'node:crypto';
@@ -198,6 +198,30 @@ analysesRoute.post('/:id/insights', async (c) => {
   const { a, athlete } = await ownAnalysis(deps, c.get('user').id, c.req.param('id'));
   const b = await body(c, insightRequestBody);
   return c.json(await ensureInsight(deps, a, athlete, { regenerate: b.regenerate === true }));
+});
+
+/** The report's share links that still work, newest first (tokens are never shown again). */
+analysesRoute.get('/:id/shares', async (c) => {
+  const deps = c.get('deps');
+  const { a } = await ownAnalysis(deps, c.get('user').id, c.req.param('id'));
+  const rows = await deps.db.select().from(shareLinks).where(eq(shareLinks.analysisId, a.id));
+  const now = deps.now();
+  return c.json(
+    rows
+      .filter((r) => r.expiresAt > now)
+      .sort((x, y) => y.createdAt - x.createdAt)
+      .map((r) => ({ id: r.id, createdAt: r.createdAt, expiresAt: r.expiresAt })),
+  );
+});
+
+/** Withdraw a share link: it stops working at once. */
+analysesRoute.delete('/:id/shares/:shareId', async (c) => {
+  const deps = c.get('deps');
+  const { a } = await ownAnalysis(deps, c.get('user').id, c.req.param('id'));
+  const gone = await deps.db.delete(shareLinks).where(and(eq(shareLinks.id, c.req.param('shareId')), eq(shareLinks.analysisId, a.id))).returning({ id: shareLinks.id });
+  if (!gone.length) throw notFound('Share link not found');
+  await audit(c, 'share_revoke', { type: 'analysis', id: a.id });
+  return c.body(null, 204);
 });
 
 analysesRoute.post('/:id/share', async (c) => {

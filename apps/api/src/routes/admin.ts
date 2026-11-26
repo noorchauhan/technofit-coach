@@ -20,7 +20,7 @@ import { hashPassword, oneTimePassword } from '../auth/password';
 import { deleteUserSessions, toUser } from '../auth/sessions';
 import { requireUser } from '../auth/middleware';
 import { audit } from '../audit';
-import { bandToRow, listBands, listDrills, drillFromRow, getSettings, putSettings, settingsResponse, setApiKey, removeApiKey, resolveApiKey } from '../repo';
+import { bandFromRow, bandToRow, listBands, listDrills, drillFromRow, getSettings, putSettings, settingsResponse, setApiKey, removeApiKey, resolveApiKey } from '../repo';
 
 export const admin = new Hono<AppEnv>();
 admin.use('*', requireUser('admin'));
@@ -117,15 +117,44 @@ admin.put('/bands', async (c) => {
   for (const band of b.bands) {
     const row = { ...bandToRow(band), updatedBy: me, updatedAt: now };
     const existing = await deps.db
-      .select({ id: referenceBands.id })
+      .select()
       .from(referenceBands)
       .where(and(eq(referenceBands.metricKey, band.metric_key), eq(referenceBands.view, band.view)))
       .limit(1);
-    if (existing.length) await deps.db.update(referenceBands).set(row).where(eq(referenceBands.id, existing[0].id));
-    else await deps.db.insert(referenceBands).values({ id: newId(), ...row });
+    if (existing.length) {
+      // only rows that really changed are written and recorded, one history entry per range
+      const before = JSON.stringify(bandFromRow(existing[0]));
+      if (before === JSON.stringify(bandFromRow({ ...existing[0], ...row }))) continue;
+      await deps.db.update(referenceBands).set(row).where(eq(referenceBands.id, existing[0].id));
+    } else await deps.db.insert(referenceBands).values({ id: newId(), ...row });
+    await audit(c, 'band_update', { type: 'reference_band', id: `${band.metric_key}:${band.view}` });
   }
-  await audit(c, 'bands_update', { type: 'reference_bands', id: String(b.bands.length) });
   return c.json(await listBands(deps));
+});
+
+// ---------- activity: usage per coach and the audit log ----------
+admin.get('/activity', async (c) => {
+  const deps = c.get('deps');
+  const d = new Date(deps.now());
+  const monthStart = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1);
+  const usage = deps.sqlite
+    .prepare(
+      `SELECT u.id, u.name, u.email, u.is_active AS active, u.last_login_at AS lastLoginAt,
+        (SELECT count(*) FROM athletes a WHERE a.coach_id = u.id AND a.deleted_at IS NULL) AS athletes,
+        (SELECT count(*) FROM analyses n WHERE n.coach_id = u.id) AS analysesTotal,
+        (SELECT count(*) FROM analyses n WHERE n.coach_id = u.id AND n.created_at >= ?) AS analysesMonth,
+        (SELECT count(*) FROM insights i JOIN analyses n ON n.id = i.analysis_id WHERE n.coach_id = u.id AND i.source = 'llm' AND i.created_at >= ?) AS aiNotesMonth,
+        (SELECT max(created_at) FROM analyses n WHERE n.coach_id = u.id) AS lastAnalysisAt
+       FROM users u WHERE u.role = 'coach' ORDER BY u.name`,
+    )
+    .all(monthStart, monthStart);
+  const events = deps.sqlite
+    .prepare(
+      `SELECT l.created_at AS at, l.action, l.target_type AS targetType, l.target_id AS targetId, u.name AS actor
+       FROM audit_log l LEFT JOIN users u ON u.id = l.actor_id ORDER BY l.created_at DESC LIMIT 150`,
+    )
+    .all();
+  return c.json({ usage, events });
 });
 
 // ---------- drills ----------

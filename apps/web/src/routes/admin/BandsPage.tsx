@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { metricName, type BandRow } from '@stridewise/shared';
+import { DEFAULT_BANDS } from '@stridewise/biomech';
 import { api, errorMessage } from '../../api/client';
 import { ErrorState, Loading, Notice } from '../../components/ui';
 import { useAsync, useDocumentTitle } from '../../lib/useAsync';
@@ -17,6 +18,11 @@ export function BandsPage() {
     if (res.data) setRows(res.data.map((r) => ({ ...r })));
   }, [res.data]);
 
+  const defaultFor = (r: BandRow) => DEFAULT_BANDS.find((d) => d.metric_key === r.metric_key && d.view === r.view) as BandRow | undefined;
+  const isEdited = (r: BandRow) => {
+    const o = res.data?.find((x) => x.metric_key === r.metric_key && x.view === r.view);
+    return !!o && JSON.stringify(o) !== JSON.stringify(r);
+  };
   const upd = (i: number, k: keyof BandRow, v: string) =>
     setRows((rs) => rs.map((r, j) => (j === i ? { ...r, [k]: NUM.includes(k) ? (v === '' || v === '-' ? (v as unknown as number) : Number(v)) : v } : r)));
 
@@ -27,11 +33,23 @@ export function BandsPage() {
       setMsg({ kind: 'error', text: `Check ${metricName(bad.metric_key)} (${bad.view}): numbers must be valid and low must not exceed high.` });
       return;
     }
+    const norm = (r: BandRow) => ({ ...r, ...Object.fromEntries(NUM.map((k) => [k, Number(r[k])])) }) as BandRow;
+    const changed = rows.map(norm).filter((r) => {
+      const o = res.data?.find((x) => x.metric_key === r.metric_key && x.view === r.view);
+      return !o || JSON.stringify(norm(o)) !== JSON.stringify(r);
+    });
+    if (!changed.length) {
+      setMsg({ kind: 'info', text: 'Nothing has changed.' });
+      return;
+    }
     setBusy(true);
     try {
-      const saved = await api.putBands(rows.map((r) => ({ ...r, ...Object.fromEntries(NUM.map((k) => [k, Number(r[k])])) }) as BandRow));
+      const saved = await api.putBands(changed);
       res.setData(saved);
-      setMsg({ kind: 'info', text: 'Saved. New analyses use these ranges; saved reports keep the ranges they were judged with.' });
+      setMsg({
+        kind: 'info',
+        text: `Saved ${changed.length} range${changed.length > 1 ? 's' : ''}. New analyses use them; saved reports keep the ranges they were judged with. Each change is in Activity.`,
+      });
     } catch (e) {
       setMsg({ kind: 'error', text: errorMessage(e) });
     } finally {
@@ -63,7 +81,13 @@ export function BandsPage() {
             <legend className="heading">
               {metricName(r.metric_key)} <span className="small">· {r.view} view · {r.unit ?? ''}</span>{' '}
               <span className="chip">{r.source === 'verified' ? 'Verified' : 'Convention'}</span>
+              {isEdited(r) && <span className="chip chip-volt">Not saved</span>}
             </legend>
+            {defaultFor(r) && (
+              <button type="button" className="link-btn small" onClick={() => setRows((rs) => rs.map((x, j) => (j === i ? { ...x, ...defaultFor(r)! } : x)))}>
+                Reset to default
+              </button>
+            )}
             <div className="band-grid">
               {NUM.map((k) => (
                 <div className="field" key={k}>
