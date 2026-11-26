@@ -375,3 +375,71 @@
 .ws-col1 .mono {
   color: var(--ink-muted);
 }
+
+/* ================= athlete view of a shared run (screen F) ================= */
+.share-page {
+  gap: var(--space-6);
+  max-width: 640px;
+}
+.share-title {
+  margin: 0;
+  font: var(--text-display);
+  font-size: 44px;
+  line-height: 46px;
+}
+.share-page .mono {
+  color: var(--ink-muted);
+}
+.drill-checklist {
+  list-style: none;
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-2);
+}
+.drill-check {
+  display: flex;
+  gap: var(--space-4);
+  align-items: flex-start;
+  min-height: 44px;
+  padding: var(--space-4);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+.drill-check input {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin: 2px 0 0;
+  accent-color: var(--ink);
+}
+.drill-check span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.share-measure {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+.share-moments {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: var(--space-2);
+  padding: var(--space-4) 0;
+}
+.share-moments figure {
+  margin: 0;
+}
+.share-moments img {
+  width: 100%;
+  border-radius: var(--radius-sm);
+  display: block;
+}
+.share-foot {
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--line);
+}

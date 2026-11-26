@@ -375,9 +375,29 @@ export type AnalysisDetail = z.infer<typeof analysisDetail>;
 // ---------- share ----------
 export const createShareBody = z.object({ days: z.union([z.literal(1), z.literal(7), z.literal(14), z.literal(30)]).default(14) });
 export const createShareResponse = z.object({ token: z.string(), url: z.string(), expiresAt: z.number() });
-export const sharedReport = analysisDetail
-  .omit({ athlete: true, athleteId: true })
-  .extend({ athleteFirstName: z.string(), expiresAt: z.number() });
+/**
+ * What the athlete sees at /share/:token (UX rebuild screen F). Only what that page needs: first names, the
+ * one focus in plain words, drills, progress and scored measures as value and state. Never a surname, coach
+ * notes, ideal ranges, confidence, or the engine version.
+ */
+export const sharedReport = z.object({
+  athleteFirstName: z.string(),
+  coachFirstName: z.string(),
+  createdAt: z.number(),
+  expiresAt: z.number(),
+  view,
+  focus: z.object({ headline: z.string(), why: z.string(), cue: z.string().nullable() }).nullable(),
+  drills: z.array(z.object({ id: z.string(), title: z.string(), description: z.string() })).max(3),
+  progress: z
+    .object({
+      since: z.number(),
+      changes: z.array(z.object({ key: z.string(), label: z.string(), from: z.number(), to: z.number(), unit: z.string() })).max(2),
+      status: z.enum(['improving', 'no_change', 'slipping']),
+    })
+    .nullable(),
+  measures: z.array(z.object({ key: z.string(), label: z.string(), value: z.number(), display: z.string(), unit: z.string(), state: bandState })),
+  keyframes: z.array(z.object({ label: keyframeLabel, foot: z.enum(['L', 'R']), url: z.string() })),
+});
 export type SharedReport = z.infer<typeof sharedReport>;
 
 export const errorBody = z.object({ error: z.string() });

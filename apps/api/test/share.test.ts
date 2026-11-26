@@ -37,7 +37,12 @@ describe('share links', () => {
     expect(text).not.toContain('Menon');
     expect(text).not.toContain('private note');
     expect(text).not.toContain('half marathon');
-    expect(body.insight.source).toBe('rules');
+    // the athlete view (screen F): a plain focus and scored measures; no notes, ranges, confidence or engine
+    expect(body.focus.headline.length).toBeGreaterThan(5);
+    expect(body.measures.length).toBeGreaterThan(3);
+    expect(body.measures.every((m: { state: string }) => m.state !== 'info')).toBe(true);
+    for (const banned of ['"band"', 'confidence', 'engineVersion', '"insight"', 'caveats', 'strengths', 'notes', 'goal_link', 'priorities']) expect(text).not.toContain(banned);
+    expect(body.progress).toBeNull(); // first run: no progress section
     expect(body.keyframes[0].url).toBe(`/api/share/${token}/keyframes/foot_strike`);
     const img = await t.req('GET', body.keyframes[0].url);
     expect(img.headers.get('content-type')).toBe('image/jpeg');

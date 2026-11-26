@@ -138,9 +138,14 @@ test('admin to coach to report to share to logout', async ({ page, browser }, in
   const anon = await browser.newContext();
   const pub = await anon.newPage();
   await pub.goto(shareUrl);
-  await expect(pub.getByRole('heading', { level: 1, name: /Riya’s side-view analysis/ })).toBeVisible();
+  // the athlete's own page, not the coach report
+  await expect(pub.getByRole('heading', { level: 1, name: 'Riya, here is your one thing' })).toBeVisible();
   await expect(pub.getByText('Menon')).toHaveCount(0);
-  await expect(pub.getByRole('heading', { name: 'Measurements' })).toBeVisible();
+  await expect(pub.getByText('This month')).toBeVisible();
+  await pub.getByRole('button', { name: /See your numbers/ }).click();
+  await expect(pub.getByText('Cadence')).toBeVisible();
+  await expect(pub.getByText(/confidence/i)).toHaveCount(0);
+  await expect(pub.getByText(/ideal/i)).toHaveCount(0);
   await anon.close();
 
   // log out; the report is no longer reachable
