@@ -154,3 +154,15 @@
 - Every item in the 26 Nov readiness audit is answered in `docs/GO_LIVE.md`: fixed in code, or listed as an owner task.
 - Engine 1.4.0 (event agreement, low-fps landing angles, no low-confidence priorities); prompt unchanged at 1.2.0.
 - 203 unit tests (24 new) and 4 e2e tests pass. Typecheck and lint are clean. Phone screenshot pass captured.
+
+## UX rebuild (branch ux-rebuild, 2026-11-26)
+
+- Steps 1–12 of `docs/UX_REBUILD_PLAN.md` are done:
+  - username sign-in and the components;
+  - the run tabs and the athlete and squad screens;
+  - the desktop workspace;
+  - the athlete's shared page;
+  - the admin coaches and ranges screens;
+  - the new-analysis steps and the layout cleanup.
+- Fixed: a crash on the Video tab ("OverlayHolder is not defined") seen while the stage was being edited. Each run tab now has its own error boundary. An opt-in end-to-end test analyses a real clip with "keep video" on and opens the Video tab on desktop and phone: `REPRO_CLIP=… pnpm e2e e2e/video-real.spec.ts`.
+- Checks: 219 unit tests, 18 end-to-end tests (including layout sweeps of every route at 390 and 1280 px), typecheck and lint all pass.

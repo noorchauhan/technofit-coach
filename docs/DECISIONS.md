@@ -253,3 +253,27 @@ The project owner asked for a system built from Ochy's published techniques and 
 - Migration `0001_username.sql` rebuilds `users`, because SQLite cannot drop NOT NULL in place. Existing accounts take the part of their email before "@"; a clash adds 4 id characters. An account whose "email" was not an address (the seeded `admin`) keeps it as its username, with email empty.
 - The runner turns foreign keys off around migrations marked `-- disable-foreign-keys` and runs `foreign_key_check` before commit. Checked on a copy of the live database: accounts mapped to admin, test and qa.coach; athletes, analyses and sessions unchanged.
 - Changing a username or email on the Account page needs the current password. Seeding takes `ADMIN_USERNAME`; `reset-admin` accepts a username or an email.
+
+## UX rebuild (branch ux-rebuild, 2026-11-26)
+
+Built from `stridewise-ux-rebuild-pack/` (PROMPT.md, REBUILD_SPEC.md, COMPONENTS.md, design/screens-v2). The full plan and the spec-to-code mapping are in `docs/UX_REBUILD_PLAN.md`.
+
+- **Three levels.**
+  - Squad (`/athletes`): grouped list, search, filter chips, a status word per athlete.
+  - Athlete (`/athletes/:id`): what they are working on, and their runs with a form score.
+  - Run (`/analyses/:id/{summary,measures,video,drills}`): one tab per question. Old report URLs redirect to `/summary`, and `#drills` goes to the Drills tab.
+- **Athlete status** is computed on the server from the last two runs of the same view: new, first run, improving, no change or slipping. A change counts only when it moves a priority measure by at least one tolerance step. "Retest due" means 28 days since the last run.
+- **Desktop workspace** (1024 px and up): athletes, runs and the open run side by side, on the same URLs, so links stay shareable. The empty states carry the page's `main` landmark.
+- **Athlete's shared page** (screen F):
+  - The share API now returns an athlete-only payload: first names, date, one focus in plain words, up to three drills, progress against the previous run of the same view, and scored measures as value and state.
+  - It never contains a surname, notes, ideal ranges, confidence, priorities or the engine version, and a test checks that.
+  - Drill ticks are kept in that browser's `localStorage` (not auth data; private mode falls back to the visit). The shared page no longer offers the PDF.
+- **Admin** (screen G):
+  - The account list adds athlete and run counts per coach (counts only), filters for Active / Awaiting first login / Deactivated, and stacked cards under 768 px.
+  - Reference ranges are one row per measure, each with its own edit panel showing Save, Reset to default, and who changed it last and when.
+  - On phones the admin sections use the TabBar.
+- **New analysis:**
+  - Step 1 is "Who and how". Step 2 is "The video": the filming guide first on phones, then a consent reminder.
+  - "More options" holds Detail, Keep the video and Import a keypoints file.
+- **Run report:** each tab is wrapped in its own error boundary, so one failing section leaves the header and the other tabs working, and the error is reported to Activity.
+- **Layout rules are tested:** Playwright visits every coach, athlete, public and admin route at 390 and 1280 px and fails on sideways scroll, text under 13 px, or a control under 44 px. Links inside a sentence are exempt, as WCAG 2.5.8 allows.
