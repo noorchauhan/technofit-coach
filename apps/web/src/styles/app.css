@@ -1910,3 +1910,39 @@ details summary {
 .log-row {
   min-height: 56px;
 }
+
+/* first-run steps on an empty athlete list */
+.first-run {
+  counter-reset: step;
+  list-style: none;
+  margin: var(--space-4) 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-4);
+  text-align: left;
+}
+.first-run li {
+  counter-increment: step;
+  display: grid;
+  grid-template-columns: 32px 1fr;
+  column-gap: var(--space-4);
+  align-items: start;
+}
+.first-run li::before {
+  content: counter(step);
+  grid-row: span 2;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--volt);
+  color: var(--ink);
+  display: grid;
+  place-items: center;
+  font: var(--text-label);
+}
+.first-run strong {
+  font: 600 16px/22px var(--font-sans);
+}
+.first-run span {
+  color: var(--ink-muted);
+}

@@ -8,6 +8,13 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { error: E
   }
   override componentDidCatch(error: Error, info: ErrorInfo) {
     console.error('Unexpected error', error, info.componentStack);
+    // tell the admin (Activity page): a short message and the screen address, nothing else
+    void fetch('/api/auth/client-error', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message: String(error?.message ?? error).slice(0, 500), where: window.location.pathname.slice(0, 200) }),
+    }).catch(() => {});
   }
   override render() {
     if (!this.state.error) return this.props.children;

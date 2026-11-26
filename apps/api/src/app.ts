@@ -8,7 +8,7 @@ import { readEnv, type Env } from './env';
 import { openDb, API_ROOT } from './db/client';
 import { migrate } from './db/migrate';
 import { LocalStorage } from './storage';
-import { HttpError } from './util';
+import { HttpError, newId } from './util';
 import { auth } from './routes/auth';
 import { admin } from './routes/admin';
 import { athletesRoute } from './routes/athletes';
@@ -142,6 +142,14 @@ export function createApp(deps: Deps = createDeps()) {
     const status = (err as { status?: number }).status;
     if (status === 413) return c.json({ error: 'Upload is too large' }, 413);
     console.error('[api] unhandled error:', err instanceof Error ? err.message : 'unknown');
+    // also visible to admins in Activity (path and message only; no request data)
+    try {
+      deps.sqlite
+        .prepare('INSERT INTO audit_log (id, actor_id, action, target_type, target_id, ip, created_at) VALUES (?, NULL, ?, ?, ?, NULL, ?)')
+        .run(newId(), 'server_error', 'route', `${c.req.method} ${c.req.path}: ${err instanceof Error ? err.message : 'unknown'}`.slice(0, 160), deps.now());
+    } catch {
+      /* never fail the error response */
+    }
     return c.json({ error: 'Something went wrong' }, 500);
   });
 

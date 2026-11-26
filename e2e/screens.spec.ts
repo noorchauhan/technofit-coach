@@ -21,16 +21,15 @@ test('capture screens', async ({ page }, info) => {
   await page.goto('/login');
   await shot(page, p, '01-login');
   await page.getByLabel('Email').fill('admin@e2e.test');
-  await page.getByLabel('Password').fill('e2e-initial-pass-123');
+  await page.getByLabel('Password', { exact: true }).fill('e2e-initial-pass-123');
   await page.getByRole('button', { name: 'Log in' }).click();
   if (await page.waitForURL(/change-password/, { timeout: 4000 }).then(() => true).catch(() => false)) {
     await shot(page, p, '02-change-password');
-    await page.getByLabel('One-time password').fill('e2e-initial-pass-123');
     await page.getByLabel('New password', { exact: true }).fill('e2e-admin-pass-456');
     await page.getByLabel('New password again').fill('e2e-admin-pass-456');
     await page.getByRole('button', { name: 'Save password' }).click();
   } else if (!/admin/.test(page.url())) {
-    await page.getByLabel('Password').fill('e2e-admin-pass-456');
+    await page.getByLabel('Password', { exact: true }).fill('e2e-admin-pass-456');
     await page.getByRole('button', { name: 'Log in' }).click();
   }
   await expect(page).toHaveURL(/\/admin$/);
@@ -48,9 +47,8 @@ test('capture screens', async ({ page }, info) => {
   await page.getByRole('button', { name: 'Log out' }).filter({ visible: true }).first().click();
 
   await page.getByLabel('Email').fill(`arjun-${tag}@club.test`);
-  await page.getByLabel('Password').fill(otp);
+  await page.getByLabel('Password', { exact: true }).fill(otp);
   await page.getByRole('button', { name: 'Log in' }).click();
-  await page.getByLabel('One-time password').fill(otp);
   await page.getByLabel('New password', { exact: true }).fill('coach-pass-7890');
   await page.getByLabel('New password again').fill('coach-pass-7890');
   await page.getByRole('button', { name: 'Save password' }).click();

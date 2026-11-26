@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { setCookie, deleteCookie, getCookie } from 'hono/cookie';
 import { asc, eq } from 'drizzle-orm';
+import { z } from 'zod';
 import { loginBody, changePasswordBody, updateMeBody, PASSWORD_MIN } from '@stridewise/shared';
 import type { AppEnv } from '../context';
 import { sessions, users } from '../db/schema';
@@ -49,6 +50,15 @@ auth.post('/login', async (c) => {
   });
   await audit(c, 'login', { type: 'user', id: user.id }, user.id);
   return c.json(toUser({ ...user, lastLoginAt: now, mustChangePassword: user.mustChangePassword || weak }));
+});
+
+/** A screen crashed for a signed-in user: record a short, detail-free line so an admin sees it in Activity. */
+auth.post('/client-error', requireUser(), async (c) => {
+  const b = await body(c, z.object({ message: z.string().max(500), where: z.string().max(200) }));
+  const line = `${b.where}: ${b.message}`.replace(/\s+/g, ' ').slice(0, 160);
+  await audit(c, 'client_error', { type: 'screen', id: line });
+  console.warn('[client-error]', line);
+  return c.body(null, 204);
 });
 
 auth.post('/logout', requireUser(), async (c) => {

@@ -2,5 +2,7 @@
 {$DOMAIN} {
 	# compress responses: the pose engine (WASM) shrinks to about a third, which saves bandwidth
 	encode zstd gzip
+	# browsers keep to HTTPS for this site for a year (the app sets the other security headers itself)
+	header Strict-Transport-Security "max-age=31536000"
 	reverse_proxy app:8787
 }

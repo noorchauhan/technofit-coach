@@ -114,14 +114,14 @@ export function AthletePage() {
                 </section>
                 <aside className="stack" aria-label="Trends">
                   {side.length >= 2 ? (
-                    KEY_TRENDS.map((k) => {
+                    KEY_TRENDS.map((k, i) => {
                       const pts = trendFrom(side, k);
                       if (pts.length < 2) return null;
                       const b = bands.data?.find((x) => x.metric_key === k && x.view === 'side');
                       return (
                         <div key={k} className="card">
                           <span className="label">{metricName(k)}</span>
-                          <TrendChart metricKey={k} points={pts} band={b ? [b.low, b.high] : undefined} />
+                          <TrendChart metricKey={k} points={pts} band={b ? [b.low, b.high] : undefined} showKey={i === 0} />
                         </div>
                       );
                     })

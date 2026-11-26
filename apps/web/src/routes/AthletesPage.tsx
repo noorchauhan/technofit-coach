@@ -65,7 +65,23 @@ export function AthletesPage() {
               </Link>
             }
           >
-            Add an athlete with their height and consent, then film a side view to get their first report.
+            <ol className="first-run" aria-label="Getting started">
+              <li>
+                <strong>Add an athlete</strong>
+                <span>Their height and their consent.</span>
+              </li>
+              <li>
+                <strong>Film 8 to 15 seconds</strong>
+                <span>From the side, phone still at hip height, 3 to 4 m away.</span>
+              </li>
+              <li>
+                <strong>Read the report</strong>
+                <span>Start with “In plain words” and the one focus.</span>
+              </li>
+            </ol>
+            <Link to="/help" className="small">
+              Filming tips and help
+            </Link>
           </EmptyState>
         )}
         {athletes.length > 0 && (

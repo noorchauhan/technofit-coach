@@ -148,3 +148,9 @@
 - Device and browser wording removed from all screens. Friendly error messages.
 - Checked at 412 px for each step: getting ready, tracking, measuring, storing the video, done.
 - 189 unit tests and 4 e2e tests pass. Typecheck and lint are clean.
+
+## Go-live fixes (branch go-live-fixes, 2026-11-27)
+
+- Every item in the 26 Nov readiness audit is answered in `docs/GO_LIVE.md`: fixed in code, or listed as an owner task.
+- Engine 1.4.0 (event agreement, low-fps landing angles, no low-confidence priorities); prompt unchanged at 1.2.0.
+- 203 unit tests (24 new) and 4 e2e tests pass. Typecheck and lint are clean. Phone screenshot pass captured.

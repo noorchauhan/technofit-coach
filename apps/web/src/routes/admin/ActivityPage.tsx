@@ -25,12 +25,15 @@ const ACTION: Record<string, string> = {
   share_revoke: 'Withdrew a share link',
   band_update: 'Changed a reference range',
   bands_update: 'Changed reference ranges',
+  client_error: 'A screen hit an error',
+  server_error: 'Server error',
 };
 
 type Usage = { id: string; name: string; email: string; active: number; lastLoginAt: number | null; athletes: number; analysesTotal: number; analysesMonth: number; aiNotesMonth: number; lastAnalysisAt: number | null };
 type Event = { at: number; action: string; targetType: string | null; targetId: string | null; actor: string | null };
 
 function target(e: Event) {
+  if ((e.action === 'client_error' || e.action === 'server_error') && e.targetId) return e.targetId;
   if (e.targetType === 'reference_band' && e.targetId) {
     const [k, v] = e.targetId.split(':');
     return `${metricName(k)} (${v} view)`;

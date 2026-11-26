@@ -165,10 +165,13 @@ export function TrendChart({
   metricKey,
   points,
   band,
+  showKey = true,
 }: {
   metricKey: string;
   points: { t: number; v: number }[];
   band?: [number, number];
+  /** the key is shown once when several trends are stacked */
+  showKey?: boolean;
 }) {
   const W = 326,
     H = 150,
@@ -193,6 +196,7 @@ export function TrendChart({
   const label = `${info?.name ?? metricKey} over ${points.length} analyses: ${points.map((p) => formatValue(metricKey, p.v)).join(', ')}`;
   return (
     <div className="trend">
+      {showKey && (
       <span className="chart-key" aria-hidden="true">
         <span>
           <i className="k-dot" />
@@ -206,6 +210,7 @@ export function TrendChart({
         )}
         <span>oldest on the left, newest on the right</span>
       </span>
+      )}
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={label}>
         {band && <rect className="t-zone" x={L - 10} width={R - L + 20} y={y(band[1])} height={Math.max(2, y(band[0]) - y(band[1]))} rx="6" />}
         <polyline className="t-line" points={points.map((p, i) => `${x(i)},${y(p.v)}`).join(' ')} />
