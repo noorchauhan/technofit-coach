@@ -2,6 +2,25 @@
 
 Works on the free **VM.Standard.E2.1.Micro** (1 GB) and on the free Arm A1 shape. The pose model runs in each coach's browser, so the server stays light.
 
+## Quickest: one command from Oracle Cloud Shell
+
+Cloud Shell is the `>_` icon at the top right of the Oracle console. The `oci` tool is already installed and signed in there. The script creates its own network with a public subnet, so the old instance with no public IP doesn't matter. Terminate that instance afterwards to free your Always Free allowance.
+
+1. On your PC (Git Bash, project folder): `git archive --format=tar.gz -o stridewise.tar.gz HEAD`
+2. In Cloud Shell: gear menu → **Upload** → choose `stridewise.tar.gz`
+3. In Cloud Shell:
+
+```bash
+tar -xzf stridewise.tar.gz deploy/oracle/provision.sh
+ADMIN_EMAIL=you@yourclub.org bash deploy/oracle/provision.sh
+```
+
+The script creates (or reuses) the network, subnet, gateway and firewall rules for ports 22, 80 and 443. It launches an Ubuntu 24.04 `VM.Standard.E2.1.Micro`, trying each availability domain in turn, then copies the app over and runs `setup.sh`. At the end it prints the address and the one-time admin password. Running it again is safe. For the Arm shape, run `SHAPE=VM.Standard.A1.Flex bash deploy/oracle/provision.sh`.
+
+To manage the VM later from your PC, download `~/.ssh/stridewise` from Cloud Shell (gear menu → Download).
+
+The manual route below does the same steps by hand.
+
 ## 1. Oracle console (once)
 
 1. Create an instance with image **Canonical Ubuntu 24.04** and shape **VM.Standard.E2.1.Micro** (or A1.Flex if available). Keep **Assign a public IPv4 address** on, and download the SSH private key.
