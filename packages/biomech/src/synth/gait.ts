@@ -163,12 +163,28 @@ export function synthGait(opts: SynthOptions = {}): SynthResult {
   // Hip height: chosen so that knee flexion at strike is the target.
   const dStrike = Math.sqrt(Lt * Lt + Ls * Ls + 2 * Lt * Ls * Math.cos(kneeFlexC));
   const hipStrike = ankleH(fsa) + Math.sqrt(Math.max(0, dStrike * dStrike - overstride * overstride));
-  // hip(t) = hc - vo/2 cos(2π (t - tMid)/stepT); lowest at midstance (tMid = strike + tc/2)
-  const hc = hipStrike + (vo / 2) * Math.cos((Math.PI * tc) / stepT);
-  const hipHeight = (t: number, firstStrike: number) => {
-    const tMid = firstStrike + tc / 2;
-    return hc - (vo / 2) * Math.cos((2 * Math.PI * (t - tMid)) / stepT);
-  };
+  // Hip height follows running physics, not a sine wave: a ballistic arc in flight (still falling fastest at
+  // touchdown) and a dip in stance whose speed matches the flight at touchdown and toe-off. A sine wave put
+  // the fastest fall a few hundredths of a second after touchdown, which no real runner does, and biased the
+  // pelvis-based foot-strike detection on synthetic clips only (force-plate data showed no such bias).
+  // The shape is scaled so the peak-to-peak height equals `verticalOscCm`.
+  const tf = stepT - tc; // flight time per step
+  const hipHeight = (() => {
+    if (tf <= 0.005) {
+      // no flight (contact longer than a step): smooth dip, lowest at midstance
+      const hc = hipStrike + (vo / 2) * Math.cos((Math.PI * tc) / stepT);
+      return (t: number, firstStrike: number) => hc - (vo / 2) * Math.cos((2 * Math.PI * (t - firstStrike - tc / 2)) / stepT);
+    }
+    const g = vo / ((tf * tc) / (2 * Math.PI) + (tf * tf) / 8); // effective gravity giving the requested oscillation
+    const dip = (g * tf * tc) / (2 * Math.PI); // stance depth, so the speeds match at touchdown and toe-off
+    const vUp = (g * tf) / 2; // take-off speed = landing speed
+    return (t: number, firstStrike: number) => {
+      const ph = (((t - firstStrike) % stepT) + stepT) % stepT;
+      if (ph < tc) return hipStrike - dip * Math.sin((Math.PI * ph) / tc);
+      const tau = ph - tc;
+      return hipStrike + vUp * tau - (g * tau * tau) / 2;
+    };
+  })();
 
   // ---- stance geometry, s in [0, tc], relative to hip x (hip at x = 0) ----
   const pinStart = fsa >= 0 ? 'heel' : 'toe';

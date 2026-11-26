@@ -64,6 +64,29 @@ function estimateSpeedKmh(sig: Signals): number | undefined {
   return s > 3 ? s : undefined;
 }
 
+/**
+ * Measures that depend on the exact moment of foot strike or toe-off, and how far the two independent event
+ * methods (pelvis/knee and foot height) may disagree on real runners before the value is treated as uncertain.
+ * Tolerances were set on 16 force-plate trials (Fukuchi 2017), where the methods normally agree within them;
+ * a bigger gap means the landing moment itself is uncertain on this clip (docs/DECISIONS.md).
+ */
+export const EVENT_AGREEMENT_TOLERANCE: Record<string, number> = {
+  // Set so that on the 32 force-plate clips (Fukuchi 2017) no more than about one clip in ten is flagged:
+  // on real runners the foot-height method is the noisier one, so only a gross gap means real doubt.
+  knee_flexion_contact: 10, // degrees
+  overstride_shank_angle: 8,
+  foot_strike_angle: 8,
+  rear_knee_flexion_strike: 26,
+  overstride_distance: 0.12, // fraction of leg length
+  ground_contact_time: 60, // ms
+  flight_time: 60,
+  swing_time: 70,
+  duty_factor: 7.5, // percentage points
+};
+
+/** Measures read at the instant of foot strike: their timing error turns straight into an angle error. */
+const AT_STRIKE = new Set(['knee_flexion_contact', 'overstride_shank_angle', 'foot_strike_angle', 'rear_knee_flexion_strike', 'overstride_distance']);
+
 function safeOchySteps(sig: Signals, speed?: number): Step[] | undefined {
   try {
     return detectSideEventsOchy(sig, undefined, speed).steps;
@@ -153,6 +176,29 @@ export function analyse(frames: Frame[], athlete: AthleteInput, bands: Band[], o
         })
       : backMetrics(sig, steps);
 
+  // Event-certainty check (side view): measure the event-dependent values again with the other method.
+  // Where the two disagree beyond what real runners show, the landing moment is uncertain on this clip,
+  // so the value is reported with low confidence and does not drive priorities.
+  const uncertain = new Map<string, number>();
+  if (view === 'side') {
+    let alt: Step[] | undefined;
+    try {
+      alt = method === 'ochy' ? detectSideEvents(sig).steps : safeOchySteps(sig, speedForCalibration);
+    } catch {
+      alt = undefined;
+    }
+    if (alt && Math.floor(alt.length / 2) >= 3) {
+      const altRaw = sideMetrics({ sig, steps: alt, surface, heightCm: athlete.heightCm, speedKmh: athlete.speedKmh, feetVisible: feet.status !== 'fail' });
+      for (const m of raw) {
+        const tol = EVENT_AGREEMENT_TOLERANCE[m.key];
+        const other = altRaw.find((x) => x.key === m.key);
+        if (tol === undefined || !other || !Number.isFinite(other.value) || !Number.isFinite(m.value)) continue;
+        const gap = Math.abs(m.value - other.value);
+        if (gap > tol) uncertain.set(m.key, gap);
+      }
+    }
+  }
+
   const speedKmh = raw.find((m) => m.key === 'speed')?.value ?? athlete.speedKmh;
   // running style (Ochy's five classes): a classification of finished measurements
   const cad = raw.find((m) => m.key === 'cadence'),
@@ -182,9 +228,16 @@ export function analyse(frames: Frame[], athlete: AthleteInput, bands: Band[], o
   const scoreItems: { key: string; distance: number; weight: number; confidence: MetricResult['confidence'] }[] = [];
   const metrics: MetricResult[] = raw.map((m) => {
     const def = metricDef(m.key, view);
-    const confidence = def ? metricConfidence(def, confInputs) : 'medium';
+    const gap = uncertain.get(m.key);
+    let confidence: MetricResult['confidence'] = gap !== undefined ? 'low' : def ? metricConfidence(def, confInputs) : 'medium';
+    // at-strike angles depend on finding the exact landing frame: one frame at 25-30 fps is 33-40 ms
+    if (AT_STRIKE.has(m.key)) {
+      if (fps < 50) confidence = 'low';
+      else if (fps < 100 && confidence === 'high') confidence = 'medium';
+    }
     const band = bands.find((b) => b.metric_key === m.key && b.view === view);
     const res: MetricResult = { ...m, state: 'info', confidence };
+    if (gap !== undefined) res.extra = { ...(m.extra ?? {}), event_method_gap: Math.round(gap * 10) / 10 };
     const sym = symmetryPct(m.left, m.right);
     if (sym !== undefined && m.key !== 'cadence') res.symmetryPct = sym;
     if (band && m.unit !== 'class') {
@@ -194,7 +247,9 @@ export function analyse(frames: Frame[], athlete: AthleteInput, bands: Band[], o
       if (j.direction) res.direction = j.direction;
       const w = band.evidence_weight || EVIDENCE_WEIGHT[m.key] || def?.evidenceWeight || 1;
       scoreItems.push({ key: m.key, distance: j.distance, weight: w, confidence });
-      if (j.distance > 0) {
+      // a low-confidence measure (uncertain landing moment, low frame rate, poor visibility) never becomes a
+      // priority, so the headline advice and the AI notes are never built on it
+      if (j.distance > 0 && confidence !== 'low') {
         scored.push({ key: m.key, score: priorityScore(j.distance, w, confidence) });
       }
     }
