@@ -11,10 +11,16 @@ import {
   type AnalysisDetail,
   type AnalysisSummary,
   type Athlete,
+  type AthleteStatus as AthleteStatusT,
+  type BandRow,
+  type InsightOutput as InsightOutputT,
+  type MetricResultT,
+  METRIC_INFO,
+  metricName,
 } from '@stridewise/shared';
 import type { Deps } from './context';
 import { analyses, athletes, insights } from './db/schema';
-import { listDrills } from './repo';
+import { listBands, listDrills } from './repo';
 import { latestInsight, resultExtra } from './llm/insights';
 import { notFound, parseJson } from './util';
 
@@ -61,7 +67,56 @@ export function toSummary(a: AnalysisRow): AnalysisSummary {
     priorities: extra.priorities,
     metrics: metrics.map((m) => ({ key: m.key, value: m.value, state: m.state, unit: m.unit, ...(m.label ? { label: m.label } : {}) })),
     createdAt: a.createdAt,
+    formScore: extra.score?.overall ?? null,
   });
+}
+
+type RunLite = { id: string; view: string; createdAt: number; metrics: MetricResultT[]; priorities: string[] };
+
+/** Distance outside the band in tolerance steps (0 inside it). */
+function stepsOutside(v: number, band: [number, number] | undefined, tol: number) {
+  if (!band || !Number.isFinite(v)) return NaN;
+  const t = tol > 0 ? tol : Math.max(1e-6, (band[1] - band[0]) / 2);
+  return v < band[0] ? (band[0] - v) / t : v > band[1] ? (v - band[1]) / t : 0;
+}
+
+/**
+ * Squad status (UX rebuild spec, screen B): New (no runs), First run (one run of that view),
+ * Improving / Slipping when the latest run's top-priority measure moved toward / away from its range by at
+ * least one tolerance step since the previous run of the same view (or moved into range), else No change.
+ */
+export function athleteStatus(runs: RunLite[], bands: BandRow[]): AthleteStatusT {
+  if (!runs.length) return 'new';
+  const [latest] = runs;
+  const prev = runs.find((r) => r.id !== latest.id && r.view === latest.view);
+  if (!prev) return 'first_run';
+  const key = latest.priorities[0] ?? prev.priorities[0];
+  if (!key) return 'no_change';
+  const now = latest.metrics.find((m) => m.key === key),
+    then = prev.metrics.find((m) => m.key === key);
+  if (!now || !then) return 'no_change';
+  const tol = bands.find((b) => b.metric_key === key && b.view === latest.view)?.tolerance ?? 0;
+  const dNow = stepsOutside(now.value, now.band ?? then.band, tol),
+    dThen = stepsOutside(then.value, then.band ?? now.band, tol);
+  if (!Number.isFinite(dNow) || !Number.isFinite(dThen)) return 'no_change';
+  if ((dThen > 0 && dNow === 0) || dNow <= dThen - 1) return 'improving';
+  if (dNow >= dThen + 1) return 'slipping';
+  return 'no_change';
+}
+
+async function runsFor(deps: Deps, athleteId: string): Promise<RunLite[]> {
+  const rows = await deps.db
+    .select({ id: analyses.id, view: analyses.view, createdAt: analyses.createdAt, metricsJson: analyses.metricsJson, resultJson: analyses.resultJson })
+    .from(analyses)
+    .where(eq(analyses.athleteId, athleteId))
+    .orderBy(desc(analyses.createdAt));
+  return rows.map((r) => ({
+    id: r.id,
+    view: r.view,
+    createdAt: r.createdAt,
+    metrics: parseJson(z.array(metricResult), r.metricsJson, 'metrics'),
+    priorities: parseJson(resultExtra, r.resultJson, 'result').priorities,
+  }));
 }
 
 export async function toDetail(deps: Deps, a: AnalysisRow, athlete: AthleteRow, urlBase: string): Promise<AnalysisDetail> {
@@ -87,25 +142,23 @@ export async function toDetail(deps: Deps, a: AnalysisRow, athlete: AthleteRow, 
   });
 }
 
-export async function toAthlete(deps: Deps, r: AthleteRow): Promise<Athlete> {
-  const list = await deps.db
-    .select({ id: analyses.id, createdAt: analyses.createdAt })
-    .from(analyses)
-    .where(eq(analyses.athleteId, r.id))
-    .orderBy(desc(analyses.createdAt));
-  const last = list[0];
+export async function toAthlete(deps: Deps, r: AthleteRow, opts: { workingOn?: boolean } = {}): Promise<Athlete> {
+  const runs = await runsFor(deps, r.id);
+  const last = runs[0];
   let nextRetestAt: number | null = null;
+  let ins: InsightOutputT | null = null;
   if (last) {
-    const ins = (
+    const row = (
       await deps.db.select({ o: insights.outputJson }).from(insights).where(eq(insights.analysisId, last.id)).orderBy(desc(insights.createdAt)).limit(1)
     )[0];
-    let weeks = 4;
-    if (ins) {
-      const p = storedInsightOutput.safeParse(JSON.parse(ins.o));
-      if (p.success) weeks = p.data.retest_in_weeks;
+    if (row) {
+      const p = storedInsightOutput.safeParse(JSON.parse(row.o));
+      if (p.success) ins = p.data;
     }
-    nextRetestAt = last.createdAt + weeks * 7 * 24 * 3600 * 1000;
+    nextRetestAt = last.createdAt + (ins?.retest_in_weeks ?? 4) * 7 * 24 * 3600 * 1000;
   }
+  const bands = runs.length ? await listBands(deps) : [];
+  const status = athleteStatus(runs, bands);
   return {
     id: r.id,
     name: r.name,
@@ -119,8 +172,36 @@ export async function toAthlete(deps: Deps, r: AthleteRow): Promise<Athlete> {
     guardianConsentAt: r.guardianConsentAt ?? null,
     createdAt: r.createdAt,
     lastAnalysisAt: last?.createdAt ?? null,
-    analysisCount: list.length,
+    analysisCount: runs.length,
     nextRetestAt,
+    status,
+    lastRunAt: last?.createdAt ?? null,
+    retestDue: nextRetestAt !== null && deps.now() > nextRetestAt,
+    ...(opts.workingOn ? { workingOn: await workingOn(deps, runs, bands) } : {}),
+  };
+}
+
+/** The latest side-view run's first focus, and how its value moved since the earliest run that has it. */
+async function workingOn(deps: Deps, runs: RunLite[], bands: BandRow[]): Promise<Athlete['workingOn']> {
+  const side = runs.filter((x) => x.view === 'side');
+  const latest = side[0];
+  if (!latest) return null;
+  const row = (await deps.db.select({ o: insights.outputJson }).from(insights).where(eq(insights.analysisId, latest.id)).orderBy(desc(insights.createdAt)).limit(1))[0];
+  const out = row ? storedInsightOutput.safeParse(JSON.parse(row.o)) : null;
+  const focus = out?.success ? out.data.focus_areas[0] : undefined;
+  const key = focus?.metric ?? latest.priorities[0];
+  if (!key) return null;
+  const now = latest.metrics.find((m) => m.key === key);
+  if (!now) return null;
+  const earliest = [...side].reverse().find((x) => x.id !== latest.id && x.metrics.some((m) => m.key === key));
+  return {
+    metricKey: key,
+    title: METRIC_INFO[key]?.name ?? metricName(key),
+    cue: focus?.cue?.replace(/^["“]|["”]$/g, '') ?? null,
+    from: earliest?.metrics.find((m) => m.key === key)?.value ?? null,
+    to: now.value,
+    sinceDate: earliest?.createdAt ?? null,
+    status: athleteStatus(side, bands),
   };
 }
 

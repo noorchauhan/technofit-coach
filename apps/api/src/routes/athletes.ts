@@ -61,7 +61,7 @@ athletesRoute.post('/', async (c) => {
 
 athletesRoute.get('/:id', async (c) => {
   const deps = c.get('deps');
-  return c.json(await toAthlete(deps, await ownAthlete(deps, c.get('user').id, c.req.param('id'))));
+  return c.json(await toAthlete(deps, await ownAthlete(deps, c.get('user').id, c.req.param('id')), { workingOn: true }));
 });
 
 athletesRoute.patch('/:id', async (c) => {

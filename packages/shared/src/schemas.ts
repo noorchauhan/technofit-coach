@@ -160,6 +160,10 @@ export const createAthleteBody = athleteBody.extend({
   guardianConsent: z.boolean().optional(),
 });
 export const patchAthleteBody = athleteBody.partial();
+/** Squad status words: New, First run, Improving, No change, Slipping. */
+export const athleteStatus = z.enum(['new', 'first_run', 'improving', 'no_change', 'slipping']);
+export type AthleteStatus = z.infer<typeof athleteStatus>;
+
 export const athlete = z.object({
   id,
   name: z.string(),
@@ -175,6 +179,23 @@ export const athlete = z.object({
   lastAnalysisAt: z.number().nullable(),
   analysisCount: z.number(),
   nextRetestAt: z.number().nullable(),
+  /** UX rebuild: squad status from the last two runs of the same view (see athleteStatus on the server). */
+  status: athleteStatus.default('new'),
+  lastRunAt: z.number().nullable().default(null),
+  retestDue: z.boolean().default(false),
+  /** Only on GET /api/athletes/:id: what the athlete is working on, from the latest side-view run. */
+  workingOn: z
+    .object({
+      metricKey: z.string(),
+      title: z.string(),
+      cue: z.string().nullable(),
+      from: z.number().nullable(),
+      to: z.number(),
+      sinceDate: z.number().nullable(),
+      status: athleteStatus,
+    })
+    .nullable()
+    .optional(),
 });
 export type Athlete = z.infer<typeof athlete>;
 
@@ -283,6 +304,8 @@ export const analysisSummary = z.object({
   priorities: z.array(z.string()),
   metrics: z.array(z.object({ key: z.string(), value: z.number(), state: bandState, unit: z.string(), label: z.string().optional() })),
   createdAt: z.number(),
+  /** form score out of 100, or null when the run has none */
+  formScore: z.number().nullable().default(null),
 });
 export type AnalysisSummary = z.infer<typeof analysisSummary>;
 
