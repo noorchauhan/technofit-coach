@@ -121,14 +121,14 @@ export function AccountPage() {
             confident the measurement is. Video is only stored if you choose to keep it.
           </p>
           <div className="row">
-            <Link to="/help" className="small">
+            <Link to="/help" className="btn btn-quiet btn-small">
               Help and support
             </Link>
-            <Link to="/privacy" className="small">
+            <Link to="/privacy" className="btn btn-quiet btn-small">
               Privacy notice
             </Link>
             {user.role === 'admin' && (
-              <Link to="/lab" className="small">
+              <Link to="/lab" className="btn btn-quiet btn-small">
                 Engine lab (admin)
               </Link>
             )}

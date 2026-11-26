@@ -35,6 +35,7 @@ test('real clip, keep video, open the video tab', async ({ page }) => {
   await page.goto('/analyse');
   await page.getByLabel('Treadmill speed, km/h').fill('10');
   await page.getByTestId('video-input').setInputFiles(process.env.REPRO_CLIP!);
+  await page.getByText('More options').click();
   await page.getByLabel(/Keep the video/).check();
   await page.getByRole('button', { name: 'Analyse' }).click();
   await expect(page).toHaveURL(/\/summary$/, { timeout: 6 * 60_000 });

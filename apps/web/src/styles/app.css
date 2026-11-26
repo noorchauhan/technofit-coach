@@ -1354,14 +1354,14 @@ details summary {
 .chart-key .k-zone {
   width: 18px;
   height: 10px;
-  border-radius: 3px;
+  border-radius: var(--radius-sm);
   background: var(--volt-tint);
   border: 1px solid var(--ink);
 }
 .chart-key .k-mark {
   width: 4px;
   height: 12px;
-  border-radius: 2px;
+  border-radius: var(--radius-pill);
 }
 .chart-key .k-dot {
   width: 8px;
@@ -1463,7 +1463,7 @@ details summary {
   border-radius: var(--radius-md);
 }
 .install-card img {
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   flex: none;
 }
 .install-text {
@@ -1732,7 +1732,7 @@ details summary {
   right: 4px;
   top: 50%;
   transform: translateY(-50%);
-  min-height: 40px;
+  min-height: 44px;
   min-width: 64px;
   padding: 0 var(--space-2);
   border: 0;

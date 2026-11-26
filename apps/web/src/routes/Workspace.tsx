@@ -111,7 +111,8 @@ export function Workspace() {
 
   return (
     <WorkspaceCtx.Provider value={{ setRunAthlete, wide }}>
-      <div className="workspace">
+      {/* the run report and the first-run guide bring their own <main>; the empty states need one */}
+      <Shell main={!onRun && !(squad.data && squad.data.length === 0)}>
         <aside className="ws-col ws-col1" aria-label="Athletes">
           <SectionLabel>Athletes · {squad.data?.length ?? 0}</SectionLabel>
           {squad.data && <span className="mono">{squad.data.length} in your squad</span>}
@@ -160,7 +161,17 @@ export function Workspace() {
             <p className="small">Pick someone from the list to see what they are working on and their runs.</p>
           </div>
         )}
-      </div>
+      </Shell>
     </WorkspaceCtx.Provider>
+  );
+}
+
+function Shell({ main, children }: { main: boolean; children: React.ReactNode }) {
+  return main ? (
+    <main className="workspace" id="main">
+      {children}
+    </main>
+  ) : (
+    <div className="workspace">{children}</div>
   );
 }

@@ -54,7 +54,7 @@ export async function measureLayout(page: Page): Promise<LayoutProblems> {
     for (const el of Array.from(document.body.querySelectorAll('a[href], button, select, input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]), textarea, [role=radio], summary'))) {
       if (!visible(el)) continue;
       // a link inside running text is part of the sentence
-      if (el.tagName === 'A' && getComputedStyle(el).display === 'inline' && el.closest('p, li, dd, span.small, .small')) continue;
+      if (el.tagName === 'A' && getComputedStyle(el).display === 'inline' && el.closest('p, li, dd, label, span.small, .small')) continue;
       const r = el.getBoundingClientRect();
       if (Math.min(r.width, r.height) < 43.5) smallControls.push(`${name(el)} ${Math.round(r.width)}x${Math.round(r.height)}`);
     }

@@ -46,6 +46,7 @@ export default function AnalysePage() {
   const [runError, setRunError] = useState<string | null>(null);
   const [over, setOver] = useState(false);
   const [uploadPct, setUploadPct] = useState(0);
+  const chosen = athletes.data?.find((a) => a.id === athleteId);
   const busy = stage === 'running' || stage === 'saving' || stage === 'uploading' || stage === 'done';
   // leaving mid-analysis loses the work: ask first (browsers show their own wording)
   useEffect(() => {
@@ -263,12 +264,9 @@ export default function AnalysePage() {
             {stage === 'setup' && (
               <>
                 {runError && <Notice kind="error">{runError}</Notice>}
-                <div className="only-mobile">
-                  <FilmingGuide view={view} />
-                </div>
                 <section className="card card-gap" aria-labelledby="run-h">
                   <h2 id="run-h" className="label">
-                    1 · The run
+                    1 · Who and how
                   </h2>
                   <div className="form-grid">
                     <SelectField label="Athlete" value={athleteId} onChange={(e) => setAthleteId(e.target.value)} error={errors.athlete}>
@@ -309,6 +307,9 @@ export default function AnalysePage() {
                   <h2 id="vid-h" className="label">
                     2 · The video
                   </h2>
+                  <div className="only-mobile">
+                    <FilmingGuide view={view} />
+                  </div>
                   <div
                     className="dropzone"
                     data-over={over}
@@ -340,32 +341,40 @@ export default function AnalysePage() {
                     <input ref={recordInput} type="file" accept="video/*" capture="environment" hidden aria-label="Record a video" tabIndex={-1} onChange={(e) => pickFile(e.target.files?.[0])} />
                     <input ref={kpInput} type="file" accept="application/json,.json" hidden aria-label="Choose a keypoints file" tabIndex={-1} onChange={(e) => pickKeypoints(e.target.files?.[0])} data-testid="keypoints-input" />
                     <span className="small">MP4 or MOV, 8 to 15 seconds. Only the first 20 seconds are analysed.</span>
-                    <button type="button" className="link-btn small" onClick={() => kpInput.current?.click()}>
-                      Or import a keypoints file from the lab
-                    </button>
                   </div>
                   {errors.source && (
                     <p className="error-text" role="alert">
                       {errors.source}
                     </p>
                   )}
-                  <label className="check-row">
-                    <input type="checkbox" checked={keepVideo} onChange={(e) => setKeepVideo(e.target.checked)} disabled={source?.kind === 'keypoints'} />
-                    <span>
-                      Keep the video with this report
-                      <br />
-                      <span className="small">Off by default. When on, the video is stored with the report so you can play it back and scrub through it later.</span>
-                    </span>
-                  </label>
-                  <Segmented
-                    label="Detail"
-                    value={model}
-                    onChange={setModel}
-                    options={[
-                      { value: 'full', label: 'Standard' },
-                      { value: 'lite', label: 'Faster, for older phones' },
-                    ]}
-                  />
+                  <p className="small">
+                    {chosen ? `Film ${chosen.name.trim().split(/\s+/)[0]} only with their agreement: they gave it when you added them.` : 'Film only athletes who have agreed to it.'}
+                  </p>
+                  <details className="more-options" open={keepVideo || model !== 'full' || undefined}>
+                    <summary>More options</summary>
+                    <div className="stack">
+                      <Segmented
+                        label="Detail"
+                        value={model}
+                        onChange={setModel}
+                        options={[
+                          { value: 'full', label: 'Standard' },
+                          { value: 'lite', label: 'Faster, for older phones' },
+                        ]}
+                      />
+                      <label className="check-row">
+                        <input type="checkbox" checked={keepVideo} onChange={(e) => setKeepVideo(e.target.checked)} disabled={source?.kind === 'keypoints'} />
+                        <span>
+                          Keep the video with this report
+                          <br />
+                          <span className="small">Off by default. When on, the video is stored with the report so you can play it back and scrub through it later.</span>
+                        </span>
+                      </label>
+                      <button type="button" className="btn btn-quiet" onClick={() => kpInput.current?.click()}>
+                        Import a keypoints file
+                      </button>
+                    </div>
+                  </details>
                 </section>
 
                 <div>

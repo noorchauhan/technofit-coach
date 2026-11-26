@@ -4,7 +4,7 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 import { resolve } from 'node:path';
-import { adminLogin, expectGoodLayout, login } from './layout-helpers';
+import { adminLogin, expectGoodLayout, login, measureLayout } from './layout-helpers';
 
 const FIXTURE = resolve(process.cwd(), 'packages/biomech/test/fixtures/synthetic-side-120fps.json');
 
@@ -120,4 +120,54 @@ test('admin: coach cards, filters and ranges list pass the layout checks', async
   await page.getByRole('button', { name: /^Cadence/ }).first().click();
   await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeVisible();
   await expectGoodLayout(page, '/admin/bands');
+});
+
+/** Visits each route and collects every problem, so one run shows the whole list. */
+async function sweep(page: Page, routes: string[]) {
+  const problems: string[] = [];
+  for (const r of routes) {
+    await page.goto(r);
+    await page.waitForLoadState('networkidle');
+    await expect(page.locator('main').first()).toBeVisible();
+    const p = await measureLayout(page);
+    if (p.overflowPx > 1) problems.push(`${r}: ${p.overflowPx}px sideways`);
+    for (const t of p.smallText) problems.push(`${r}: small text ${t}`);
+    for (const c of p.smallControls) problems.push(`${r}: small control ${c}`);
+  }
+  return problems;
+}
+
+test('every coach, athlete and public route passes the layout checks', async ({ page }, info) => {
+  test.setTimeout(120_000);
+  const run = await coachWithRun(page, `sweep${info.project.name}${Date.now() % 100000}`);
+  const runId = run.split('/').pop()!;
+  const { athleteId } = (await (await page.request.get(`/api/analyses/${runId}`)).json()) as { athleteId: string };
+  const athleteHref = `/athletes/${athleteId}`;
+  const share = await page.request.post(`/api/analyses/${runId}/share`, { data: { days: 7 } });
+  expect(share.status()).toBe(201);
+  const { url: shareUrl } = (await share.json()) as { url: string };
+  const coachRoutes = [
+    '/athletes',
+    athleteHref,
+    `${athleteHref}/edit`,
+    '/athletes/new',
+    '/analyse',
+    `${run}/summary`,
+    `${run}/measures`,
+    `${run}/video`,
+    `${run}/drills`,
+    `${run}/metric/cadence`,
+    '/account',
+    '/help',
+    '/privacy',
+  ];
+  const problems = await sweep(page, coachRoutes);
+  await page.context().clearCookies();
+  problems.push(...(await sweep(page, [shareUrl, '/login'])));
+  expect(problems).toEqual([]);
+});
+
+test('every admin route passes the layout checks', async ({ page }) => {
+  await adminLogin(page);
+  expect(await sweep(page, ['/admin', '/admin/bands', '/admin/drills', '/admin/settings', '/admin/activity', '/account'])).toEqual([]);
 });
