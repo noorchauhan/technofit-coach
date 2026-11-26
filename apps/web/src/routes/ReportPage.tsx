@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { PdfButton } from '../pdf/PdfButton';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import type { InsightRecord } from '@stridewise/shared';
 import { api, errorMessage } from '../api/client';
@@ -163,9 +164,7 @@ export function ReportPage() {
               <button type="button" className="btn" onClick={() => setShareOpen(true)}>
                 Share report
               </button>
-              <button type="button" className="btn" onClick={() => window.print()}>
-                Print
-              </button>
+              <PdfButton d={d} firstName={firstName(d.athlete.name)} insight={insight} keypointsUrl={d.hasKeypoints ? `/api/analyses/${encodeURIComponent(d.id)}/keypoints` : null} />
             </div>
           }
         />

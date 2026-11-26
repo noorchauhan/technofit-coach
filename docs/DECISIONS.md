@@ -158,3 +158,23 @@ The project owner asked for a system built from Ochy's published techniques and 
 - The report has controls: Body / Lines / Video only, Angles, and Foot path, plus a legend.
   - The precise stick figure ("Lines") stays available, and the labelling page always uses it.
 - **Display-only smoothing.** `smoothAt` is a centred, visibility-weighted binomial over about ±25 ms, with no lag. It removes jitter from the drawing. The live preview uses a light exponential blend. Measurements never use either.
+
+## Designed PDF report with five templates (2026-11-26)
+
+- "Download PDF" replaces "Print" on the coach report and the shared report. The browser builds a **vector PDF** with pdf-lib (MIT) and @pdf-lib/fontkit (MIT). It is not a snapshot of the web page.
+  - It embeds the app's own fonts (IBM Plex Sans and Mono, Barlow Condensed).
+  - Colours come from the design tokens.
+  - Only the three key-moment photos are images. They are redrawn with the body overlay, cropped around the runner and saved as JPEG.
+  - Nothing is uploaded.
+- **Five designs:**
+  - Trackside: light pages with an ink cover band.
+  - Night session: dark pages with a hero photo.
+  - Editorial: white magazine layout with a giant score numeral and a pull-quote cue.
+  - Coach card: a dense tile dashboard.
+  - Lanes: an athletics-track motif.
+  - Each report picks one at random. The coach can also choose one.
+  - All five share the same chart blocks, so the measurements read the same in every design. Every chart carries a small key, and state is always colour plus a word.
+- **Privacy:** first name only, with no goals and no coach notes, matching the share-link rules.
+- **Fonts:** @pdf-lib/fontkit cannot read WOFF in the browser, so `pdf/woff.ts` converts WOFF to SFNT with the built-in `DecompressionStream`. The embedded fonts are Latin subsets, and `clean()` maps or drops characters outside that set so AI text can never break an export.
+- **Bundle size:** the PDF code (about 515 kB gzip, mostly fontkit) is a separate chunk that loads only when a PDF is requested.
+- **Chart keys in the app:** band scales, trend charts, score bars and joint curves now each have a small key.

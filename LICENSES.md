@@ -22,6 +22,8 @@ Rule: Apache-2.0, MIT or BSD only for models and libraries (CLAUDE.md rule 13). 
 | drizzle-orm | Apache-2.0 | api |
 | @node-rs/argon2 | MIT | api (Argon2id) |
 | node:sqlite (Node.js built-in) | MIT (Node.js) / public domain (SQLite) | api |
+| pdf-lib | MIT | web (designed PDF report, loaded on demand) |
+| @pdf-lib/fontkit | MIT | web (embeds the self-hosted fonts in the PDF) |
 
 ## Fonts
 

@@ -19,6 +19,24 @@ export function FormScoreCard({ score }: { score: FormScoreT }) {
           {scoreWord(score.overall)}
         </span>
       </div>
+      <span className="chart-key" aria-hidden="true">
+        <span>
+          <i className="k-bar" />
+          score out of 100 for each area, longer is better
+        </span>
+        <span>
+          <i className="k-mark mark-within" />
+          strong
+        </span>
+        <span>
+          <i className="k-mark mark-close" />
+          room to improve
+        </span>
+        <span>
+          <i className="k-mark mark-outside" />
+          main focus
+        </span>
+      </span>
       <ul className="stack-2 plain">
         {score.areas.map((a) => (
           <li key={a.key} className="stack-2">

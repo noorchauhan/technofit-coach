@@ -107,3 +107,16 @@
   - The stage redraws only when the seek lands, so video and skeleton stay on the same frame.
 - New API test covers full, middle, open-ended, suffix and out-of-range requests.
 - The local API had been started without watch mode, so it was restarted to load today's changes (prompt 1.1.0 included).
+
+## Designed PDF reports and chart keys (2026-11-26)
+
+- `apps/web/src/pdf/` holds the PDF code:
+  - `kit` (layout over pdf-lib);
+  - `model` (report data and key-moment images);
+  - `blocks` (shared charts);
+  - `templates` (five designs);
+  - `woff` (font unwrapping);
+  - `PdfButton`.
+- Checked by generating all five designs from a real stored analysis (its metrics, keypoints, keyframe photos and Claude notes) and reviewing the rendered pages.
+- Chart keys were added to metric band scales, trend charts and form-score bars.
+- 183 unit tests and 4 e2e tests pass. Typecheck, lint and the production build are clean.

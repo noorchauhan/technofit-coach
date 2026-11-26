@@ -54,6 +54,23 @@ export function BandScale({
   );
 }
 
+/** Small key under a band scale: what the box and the marker mean. */
+export function ScaleKey({ state }: { state: 'within' | 'close' | 'outside' | 'info' }) {
+  return (
+    <span className="chart-key" aria-hidden="true">
+      <span>
+        <i className="k-zone" />
+        ideal range
+      </span>
+      <span>
+        <i className={`k-mark mark-${state}`} />
+        this run
+      </span>
+      <span>left to right: lower to higher</span>
+    </span>
+  );
+}
+
 export function MetricValue({ m, big = true }: { m: Pick<MetricResultT, 'key' | 'value' | 'label'>; big?: boolean }) {
   const info = METRIC_INFO[m.key];
   return (
@@ -82,6 +99,7 @@ export function MetricCard({ m, href }: { m: MetricResultT; href?: string }) {
         <>
           <StateMark state={m.state} direction={m.direction} />
           {m.band && <BandScale min={min} max={max} low={m.band[0]} high={m.band[1]} value={m.value} state={m.state} label={name} />}
+          {m.band && <ScaleKey state={m.state} />}
         </>
       )}
       <span className="small">
@@ -175,6 +193,19 @@ export function TrendChart({
   const label = `${info?.name ?? metricKey} over ${points.length} analyses: ${points.map((p) => formatValue(metricKey, p.v)).join(', ')}`;
   return (
     <div className="trend">
+      <span className="chart-key" aria-hidden="true">
+        <span>
+          <i className="k-dot" />
+          one analysis (value above, date below)
+        </span>
+        {band && (
+          <span>
+            <i className="k-zone" />
+            ideal range
+          </span>
+        )}
+        <span>oldest on the left, newest on the right</span>
+      </span>
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={label}>
         {band && <rect className="t-zone" x={L - 10} width={R - L + 20} y={y(band[1])} height={Math.max(2, y(band[0]) - y(band[1]))} rx="6" />}
         <polyline className="t-line" points={points.map((p, i) => `${x(i)},${y(p.v)}`).join(' ')} />
