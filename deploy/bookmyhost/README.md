@@ -92,6 +92,57 @@ It backs up first (stops if the backup fails), keeps your settings and data, swi
 and goes back to the previous one by itself if the new one does not answer. The last three releases stay
 on the server.
 
+## Updates from GitHub (recommended)
+
+Once the code is on GitHub (`https://github.com/noorchauhan/technofit-coach`, branch `main`), the server can
+update itself:
+
+```bash
+sudo bash /srv/stridewise/app/deploy/update-from-github.sh
+```
+
+It keeps a copy of the repository in `/srv/stridewise/src`, pulls the newest `main` and builds the release
+there. That takes a few minutes, and the server needs `git`, which the CRMS already uses. Then it runs the
+same `install.sh` as above, so every update:
+- backs up first;
+- checks the new version answers;
+- switches back by itself if it does not.
+
+If the newest commit is already running, it does nothing. Options:
+
+| What | Command |
+| --- | --- |
+| A given commit or tag | `sudo REF=abc1234 bash /srv/stridewise/app/deploy/update-from-github.sh` |
+| Rebuild what is running | `sudo FORCE=1 bash /srv/stridewise/app/deploy/update-from-github.sh` |
+| Another branch | `sudo BRANCH=dev bash /srv/stridewise/app/deploy/update-from-github.sh` |
+
+**First time only:** the release installed before this script existed doesn't contain it yet. Fetch it once
+from GitHub. After that, every release brings it along:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/noorchauhan/technofit-coach/main/deploy/bookmyhost/update-from-github.sh -o /root/update-from-github.sh
+sudo bash /root/update-from-github.sh
+```
+
+**If the repository is private,** give the server a read-only deploy key:
+
+1. Run `sudo ssh-keygen -t ed25519 -f /root/.ssh/stridewise_deploy -N ""`, then `sudo cat /root/.ssh/stridewise_deploy.pub`.
+2. On GitHub, go to the repository's **Settings › Deploy keys › Add deploy key**, paste the key, and leave write access off.
+3. Run:
+   ```bash
+   sudo bash -c 'printf "Host github-stridewise
+  HostName github.com
+  User git
+  IdentityFile /root/.ssh/stridewise_deploy
+" >> /root/.ssh/config'
+   ```
+4. Update with:
+   ```bash
+   sudo REPO_URL=git@github-stridewise:noorchauhan/technofit-coach.git bash /srv/stridewise/app/deploy/update-from-github.sh
+   ```
+
+The address the copy was made from is kept, so later updates need no `REPO_URL`.
+
 ## Change the address
 
 Once the new name points at the server:
