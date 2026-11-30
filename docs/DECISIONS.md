@@ -307,3 +307,27 @@ Built from `stridewise-ux-rebuild-pack/` (PROMPT.md, REBUILD_SPEC.md, COMPONENTS
   - The full e2e suite passes against the bundled release (`E2E_RELEASE=release/stridewise pnpm e2e`).
   - A production-mode smoke run checked username sign-in, headers, caching, the model file, a localhost-only listener and `reset-admin`.
   - Not run on the real server yet.
+
+## Plans: Free, Premium and Ultra (2026-11-30, owner request; built)
+
+The design is in `docs/PLANS_DESIGN.md`, and the owner accepted all its proposals.
+
+- **What a plan controls:** only the number of AI notes tries a month. Analyses are never counted.
+- **Default numbers:** Free 10, Premium 60, Ultra 300. Key-moment photos are included on Premium and Ultra only.
+- **Custom numbers:** the admin can type a custom number for one coach, which overrides the plan.
+- **Site-wide limit:** the 600 a month stays as a guard on the bill.
+- **What counts as a try:**
+  - One try is one request that reaches the AI, including the second attempt inside it.
+  - A reply that fails the checks twice still counts.
+  - An unreachable provider is refunded.
+  - Reused notes are free.
+- **How tries are tracked:**
+  - Tries go into an `ai_usage` ledger: reserved inside a `BEGIN IMMEDIATE` transaction, then marked used or refunded.
+  - Tries reserved by a stopped process are refunded at start-up.
+  - Months are calendar months in India time.
+- **Migration `0002_plans.sql`:**
+  - Existing coaches move to Premium, so they keep their 60.
+  - This month's AI notes carry over into the ledger.
+  - The per-coach setting is retired.
+  - The audit log gains a `detail` column, so Activity can say "Free → Premium".
+- **Screens:** Admin › Plans; the plan chip, AI count, filters and "Change plan" panel in Coaches; the plan choice when creating a coach; "Your plan" on Account; the notes card shows tries left and the out-of-tries message.

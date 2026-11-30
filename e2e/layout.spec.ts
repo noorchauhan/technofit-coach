@@ -169,5 +169,5 @@ test('every coach, athlete and public route passes the layout checks', async ({ 
 
 test('every admin route passes the layout checks', async ({ page }) => {
   await adminLogin(page);
-  expect(await sweep(page, ['/admin', '/admin/bands', '/admin/drills', '/admin/settings', '/admin/activity', '/account'])).toEqual([]);
+  expect(await sweep(page, ['/admin', '/admin/plans', '/admin/bands', '/admin/drills', '/admin/settings', '/admin/activity', '/account'])).toEqual([]);
 });

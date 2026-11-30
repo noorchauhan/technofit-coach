@@ -3,6 +3,7 @@
  */
 import { z } from 'zod';
 import * as S from '@stridewise/shared';
+import type { PlanId } from '@stridewise/shared';
 
 export class ApiError extends Error {
   constructor(
@@ -56,7 +57,8 @@ async function request<T>(path: string, schema: z.ZodType<T> | null, opts: Opts 
 
 export const api = {
   // auth
-  me: () => request('/api/auth/me', S.user),
+  /** the user, and for coaches their plan and this month's AI notes tries */
+  me: () => request('/api/auth/me', S.me),
   /** `login` is a username or an email address */
   login: (login: string, password: string) => request('/api/auth/login', S.user, { method: 'POST', body: { login, password } }),
   logout: () => request('/api/auth/logout', null, { method: 'POST', body: {} }),
@@ -65,8 +67,14 @@ export const api = {
 
   // admin
   users: () => request('/api/admin/users', z.array(S.adminUser)),
-  createCoach: (name: string, username: string, email: string) =>
-    request('/api/admin/users', S.createCoachResponse, { method: 'POST', body: { name, username, ...(email ? { email } : {}) } }),
+  createCoach: (name: string, username: string, email: string, plan: PlanId = 'free') =>
+    request('/api/admin/users', S.createCoachResponse, { method: 'POST', body: { name, username, plan, ...(email ? { email } : {}) } }),
+  /** a coach's plan and/or custom monthly AI notes tries (null = the plan's number) */
+  setCoachPlan: (id: string, b: { plan?: PlanId; aiAllowance?: number | null }) =>
+    request(`/api/admin/users/${encodeURIComponent(id)}`, S.patchUserResponse, { method: 'PATCH', body: b }),
+  plans: () => request('/api/admin/plans', z.array(S.adminPlan)),
+  putPlans: (plans: { id: PlanId; label: string; aiTriesMonth: number | null; visionAllowed: boolean }[]) =>
+    request('/api/admin/plans', z.array(S.adminPlan), { method: 'PUT', body: { plans } }),
   support: () => request('/api/auth/support', z.object({ email: z.string().nullable() })),
   updateMe: (b: { name?: string; username?: string; email?: string; currentPassword?: string }) => request('/api/auth/me', S.user, { method: 'PATCH', body: b }),
   deleteUser: (id: string) => request(`/api/admin/users/${encodeURIComponent(id)}`, S.deleteUserResponse, { method: 'DELETE' }),
@@ -116,7 +124,7 @@ export const api = {
   keypoints: (url: string) => request(url, S.keypointsFile),
   /** Returns the stored coaching notes; the server writes them only once per analysis. */
   insights: (id: string, regenerate = false) =>
-    request(`/api/analyses/${encodeURIComponent(id)}/insights`, S.insightRecord, { method: 'POST', body: regenerate ? { regenerate: true } : {} }),
+    request(`/api/analyses/${encodeURIComponent(id)}/insights`, S.insightResponse, { method: 'POST', body: regenerate ? { regenerate: true } : {} }),
   share: (id: string, days: 1 | 7 | 14 | 30) =>
     request(`/api/analyses/${encodeURIComponent(id)}/share`, S.createShareResponse, { method: 'POST', body: { days } }),
   sharedReport: (token: string) => request(`/api/share/${encodeURIComponent(token)}`, S.sharedReport),

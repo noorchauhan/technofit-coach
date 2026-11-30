@@ -5,7 +5,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, Navigate, Outlet, useLocation, useNavigate, useParams } from 'react-router-dom';
-import type { InsightRecord } from '@stridewise/shared';
+import type { InsightRecord, PlanStatus } from '@stridewise/shared';
 import { api, errorMessage } from '../api/client';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import { MobileBar } from '../components/Layout';
@@ -89,6 +89,19 @@ export function ReportPage() {
   const [insight, setInsight] = useState<InsightRecord | null>(null);
   const [insightLoading, setInsightLoading] = useState(false);
   const [insightError, setInsightError] = useState<string | null>(null);
+  const [aiUsage, setAiUsage] = useState<PlanStatus | null>(null);
+  const [aiLimit, setAiLimit] = useState<'plan' | 'site' | null>(null);
+  // the coach's tries this month; each notes request below returns the fresh count
+  useEffect(() => {
+    let live = true;
+    api
+      .me()
+      .then((m) => live && setAiUsage((u) => u ?? m.planStatus))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, []);
   const [shareOpen, setShareOpen] = useState(false);
   const requested = useRef<string | null>(null);
   // the desktop workspace shows this athlete's runs beside the report
@@ -103,7 +116,10 @@ export function ReportPage() {
       setInsightLoading(true);
       setInsightError(null);
       try {
-        setInsight(await api.insights(id, regenerate));
+        const r = await api.insights(id, regenerate);
+        setInsight(r);
+        setAiUsage(r.usage);
+        setAiLimit(r.limit);
       } catch (e) {
         setInsightError(errorMessage(e));
       } finally {
@@ -147,6 +163,8 @@ export function ReportPage() {
     insightLoading,
     insightError,
     loadInsight: (r) => void loadInsight(r),
+    aiUsage,
+    aiLimit,
     kp,
     kpError,
     history: history.data ?? [],

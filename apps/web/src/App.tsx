@@ -25,6 +25,7 @@ import { CoachesPage } from './routes/admin/CoachesPage';
 import { BandsPage } from './routes/admin/BandsPage';
 import { DrillsPage } from './routes/admin/DrillsPage';
 import { SettingsPage } from './routes/admin/SettingsPage';
+import { PlansPage } from './routes/admin/PlansPage';
 import { ActivityPage } from './routes/admin/ActivityPage';
 
 // The analysis engine (pose model, decoder) loads only when a coach starts an analysis.
@@ -110,6 +111,7 @@ export function App() {
                 }
               >
                 <Route path="/admin" element={<CoachesPage />} />
+                <Route path="/admin/plans" element={<PlansPage />} />
                 <Route path="/admin/bands" element={<BandsPage />} />
                 <Route path="/admin/drills" element={<DrillsPage />} />
                 <Route path="/admin/settings" element={<SettingsPage />} />

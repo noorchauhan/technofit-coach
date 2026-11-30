@@ -99,6 +99,7 @@ export function AdminShell() {
         <NavLink to="/admin" end>
           Coaches
         </NavLink>
+        <NavLink to="/admin/plans">Plans</NavLink>
         <NavLink to="/admin/bands">Reference ranges</NavLink>
         <NavLink to="/admin/drills">Drill library</NavLink>
         <NavLink to="/admin/settings">AI settings</NavLink>
@@ -125,6 +126,7 @@ function AdminMobileNav() {
         ariaLabel="Admin sections"
         items={[
           { label: 'Coaches', to: '/admin', end: true },
+          { label: 'Plans', to: '/admin/plans' },
           { label: 'Ranges', to: '/admin/bands' },
           { label: 'Drills', to: '/admin/drills' },
           { label: 'AI', to: '/admin/settings' },

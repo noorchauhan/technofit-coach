@@ -1,7 +1,8 @@
-# Plans: Free, Premium and Ultra (design, not built yet)
+# Plans: Free, Premium and Ultra
 
-Status: design for owner review, 30 Nov 2026. Nothing in this document is implemented. Section 14 lists the
-decisions needed before building.
+Status: **built** (30 Nov 2026), with the proposals in section 14 accepted by the owner ("go with your proposals").
+Two details changed while building: a coach calling an admin route gets 403, as every admin route already did, and
+the coach's row button reads "Change plan".
 
 ## 1. What is asked, in one paragraph
 

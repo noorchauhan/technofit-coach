@@ -4,13 +4,54 @@ import { useAuth } from '../auth/AuthContext';
 import { api, errorMessage } from '../api/client';
 import { LogoutButton, MobileBar } from '../components/Layout';
 import { Field, Notice } from '../components/ui';
-import { fmtDate, useDocumentTitle } from '../lib/useAsync';
+import { fmtDate, useAsync, useDocumentTitle } from '../lib/useAsync';
+import { resetDay } from '../components/report';
+import type { PlanStatus } from '@stridewise/shared';
+
+/** Coaches: their plan and this month's AI notes tries. Plans are set by the admin. */
+function PlanCard({ p }: { p: PlanStatus }) {
+  const pct = p.allowance ? Math.min(100, Math.round((p.used / p.allowance) * 100)) : 0;
+  return (
+    <section className="card card-gap" aria-labelledby="plan-h">
+      <span className="label" id="plan-h">
+        Your plan
+      </span>
+      <h2 className="heading">{p.label}</h2>
+      {p.allowance === null ? (
+        <p>Unlimited AI notes. {p.used} written this month.</p>
+      ) : p.allowance === 0 ? (
+        <p>AI notes are not included in your plan. Notes come from the reference ranges.</p>
+      ) : (
+        <>
+          <p>
+            AI notes: <span className="mono">{p.used}</span> of <span className="mono">{p.allowance}</span> used this month
+            {p.custom ? ' (a number set for you by your admin)' : ''}.
+          </p>
+          <div
+            className="plan-meter"
+            role="progressbar"
+            aria-label="AI notes used this month"
+            aria-valuemin={0}
+            aria-valuemax={p.allowance}
+            aria-valuenow={p.used}
+          >
+            <span style={{ transform: `scaleX(${pct / 100})` }} />
+          </div>
+        </>
+      )}
+      <p className="small">
+        {p.allowance ? `Resets on ${resetDay(p)}. ` : ''}Analyses are unlimited on every plan. To change your plan, ask your admin.
+      </p>
+    </section>
+  );
+}
 
 const ROLE = { admin: 'Admin', coach: 'Coach' } as const;
 
 export function AccountPage() {
   useDocumentTitle('Account');
   const { user, setUser } = useAuth();
+  const meNow = useAsync(() => (user?.role === 'coach' ? api.me() : Promise.resolve(null)), [user?.role]);
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(user?.name ?? '');
   const [email, setEmail] = useState(user?.email ?? '');
@@ -60,6 +101,7 @@ export function AccountPage() {
           <Notice kind="warn">Add a real email address to this account, so it can be recovered and you can be contacted.</Notice>
         )}
         {msg && <Notice kind={msg.kind}>{msg.text}</Notice>}
+        {meNow.data?.planStatus && <PlanCard p={meNow.data.planStatus} />}
         <section className="card card-gap">
           {editing ? (
             <form className="stack" onSubmit={save} noValidate>

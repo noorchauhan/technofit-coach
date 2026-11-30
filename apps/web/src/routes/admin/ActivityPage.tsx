@@ -24,13 +24,16 @@ const ACTION: Record<string, string> = {
   share_create: 'Shared a report',
   share_revoke: 'Withdrew a share link',
   band_update: 'Changed a reference range',
+  plan_change: 'Changed a coach’s plan',
+  allowance_change: 'Changed a coach’s AI notes number',
+  plan_update: 'Changed a plan',
   bands_update: 'Changed reference ranges',
   client_error: 'A screen hit an error',
   server_error: 'Server error',
 };
 
 type Usage = { id: string; name: string; email: string; active: number; lastLoginAt: number | null; athletes: number; analysesTotal: number; analysesMonth: number; aiNotesMonth: number; lastAnalysisAt: number | null };
-type Event = { at: number; action: string; targetType: string | null; targetId: string | null; actor: string | null };
+type Event = { at: number; action: string; targetType: string | null; targetId: string | null; detail?: string | null; actor: string | null };
 
 function target(e: Event) {
   if ((e.action === 'client_error' || e.action === 'server_error') && e.targetId) return e.targetId;
@@ -119,6 +122,7 @@ export function ActivityPage() {
                         <span className="run-view">
                           {ACTION[e.action] ?? e.action}
                           {target(e) ? `: ${target(e)}` : ''}
+                          {e.detail ? ` (${e.detail})` : ''}
                         </span>
                         <span className="run-focus">{e.actor ?? 'System or signed-out user'}</span>
                       </span>

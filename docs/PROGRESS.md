@@ -167,3 +167,8 @@
 - Fixed: a crash on the Video tab ("OverlayHolder is not defined") seen while the stage was being edited. Each run tab now has its own error boundary. An opt-in end-to-end test analyses a real clip with "keep video" on and opens the Video tab on desktop and phone: `REPRO_CLIP=… pnpm e2e e2e/video-real.spec.ts`.
 - Checks: 219 unit tests, 18 end-to-end tests (including layout sweeps of every route at 390 and 1280 px), typecheck and lint all pass.
 - Final acceptance walk-through from the pack is now an end-to-end test (`e2e/acceptance.spec.ts`, 390 px): all seven steps pass. The measure detail page says "Strides used: N full left–right strides · M foot contacts measured", matching "N strides" on the report.
+
+## Plans (branch plans, 2026-11-30)
+
+- Built as designed in `docs/PLANS_DESIGN.md`: 20 API tests (`apps/api/test/plans.test.ts`, including the migration) and an end-to-end test (`e2e/plans.spec.ts`). Admin › Plans is in the layout sweep.
+- Checks: 239 unit tests and 19 end-to-end tests pass; typecheck and lint are clean.

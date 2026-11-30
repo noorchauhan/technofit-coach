@@ -518,3 +518,36 @@
   align-items: center;
   min-height: 44px;
 }
+
+/* admin coaches: plan chip and AI notes count; the plan panel spans the row */
+.plan-cell {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.plan-row > td {
+  padding: var(--space-2) 0 var(--space-4);
+}
+.plan-panel {
+  max-width: 560px;
+}
+@media (max-width: 767px) {
+  .table-stack-768 .plan-row > td::before {
+    content: none;
+  }
+}
+
+/* coach Account: AI notes tries used this month */
+.plan-meter {
+  height: 8px;
+  border-radius: var(--radius-pill);
+  background: var(--line);
+  overflow: hidden;
+}
+.plan-meter > span {
+  display: block;
+  height: 100%;
+  background: var(--ink);
+  transform-origin: left;
+}

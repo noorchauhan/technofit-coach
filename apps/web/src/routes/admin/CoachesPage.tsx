@@ -1,9 +1,9 @@
-import { useState, type FormEvent } from 'react';
-import type { AdminUser as User } from '@stridewise/shared';
+import { Fragment, useState, type FormEvent } from 'react';
+import { PLAN_IDS, type AdminPlan, type AdminUser as User, type PlanId } from '@stridewise/shared';
 import { Chip, ChipGroup } from '../../components/v2';
 import { api, errorMessage } from '../../api/client';
 import { useAuth } from '../../auth/AuthContext';
-import { ErrorState, Field, Loading, Notice } from '../../components/ui';
+import { ErrorState, Field, Loading, Notice, Segmented } from '../../components/ui';
 import { fmtDate, useAsync, useDocumentTitle } from '../../lib/useAsync';
 
 function Status({ u }: { u: User }) {
@@ -13,6 +13,58 @@ function Status({ u }: { u: User }) {
       <span className={`dot ${s[0]}`} aria-hidden="true" />
       {s[1]}
     </span>
+  );
+}
+
+/** "AI 12 of 60", "AI 12 · unlimited" */
+const aiText = (u: User) => (u.aiLeft === null ? `AI ${u.aiUsed} · unlimited` : `AI ${u.aiUsed} of ${u.aiUsed + u.aiLeft}`);
+
+/** A coach's plan and their custom monthly number (blank = the plan's). Changes are recorded in Activity. */
+function PlanPanel({ u, plans, onDone }: { u: User; plans: AdminPlan[]; onDone: (saved: boolean) => void }) {
+  const [plan, setPlan] = useState<PlanId>(u.plan ?? 'free');
+  const [custom, setCustom] = useState(u.aiAllowance === null ? '' : String(u.aiAllowance));
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const planOf = (id: PlanId) => plans.find((p) => p.id === id);
+  const planNumber = planOf(plan)?.aiTriesMonth ?? null;
+  const bad = custom.trim() !== '' && (!/^\d+$/.test(custom.trim()) || Number(custom) > 100000);
+  const save = async () => {
+    if (bad) return setErr('Type a whole number from 0 to 100000, or leave it blank.');
+    setBusy(true);
+    setErr(null);
+    try {
+      await api.setCoachPlan(u.id, { plan, aiAllowance: custom.trim() === '' ? null : Number(custom) });
+      onDone(true);
+    } catch (e) {
+      setErr(errorMessage(e));
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="card card-gap plan-panel" role="group" aria-label={`Plan for ${u.name}`}>
+      <strong>Plan and AI notes for {u.name}</strong>
+      {err && <Notice kind="error">{err}</Notice>}
+      <Segmented label="Plan" value={plan} onChange={setPlan} options={PLAN_IDS.map((id) => ({ value: id, label: planOf(id)?.label ?? id }))} />
+      <span className="small">
+        This month: {u.aiUsed} AI notes tries used. Analyses are never limited.
+      </span>
+      <Field
+        label="Custom number for this coach (optional)"
+        inputMode="numeric"
+        value={custom}
+        onChange={(e) => setCustom(e.target.value.replace(/[^\d]/g, ''))}
+        hint={`Leave blank to use the plan’s ${planNumber === null ? 'unlimited tries' : `${planNumber} a month`}.`}
+        error={bad ? 'A whole number from 0 to 100000' : undefined}
+      />
+      <div className="row">
+        <button type="button" className="btn btn-primary" onClick={save} disabled={busy}>
+          {busy ? 'Saving…' : 'Save'}
+        </button>
+        <button type="button" className="btn btn-quiet" onClick={() => onDone(false)}>
+          Cancel
+        </button>
+      </div>
+    </div>
   );
 }
 
@@ -54,6 +106,11 @@ export function CoachesPage() {
   useDocumentTitle('Coach accounts');
   const { user: me } = useAuth();
   const users = useAsync(() => api.users(), []);
+  const plans = useAsync(() => api.plans(), []);
+  const [newPlan, setNewPlan] = useState<PlanId>('free');
+  const [planFilter, setPlanFilter] = useState<'all' | PlanId>('all');
+  const [planOpen, setPlanOpen] = useState<string | null>(null);
+  const planLabel = (id: PlanId | null) => (id ? (plans.data?.find((p) => p.id === id)?.label ?? id) : '');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [username, setUsername] = useState('');
@@ -91,13 +148,15 @@ export function CoachesPage() {
     if (Object.keys(errs).length) return;
     setBusy('create');
     try {
-      const r = await api.createCoach(name.trim(), username.trim().toLowerCase(), email.trim());
+      const r = await api.createCoach(name.trim(), username.trim().toLowerCase(), email.trim(), newPlan);
       setOtp({ who: r.user.name, password: r.oneTimePassword });
       setFilter('waiting'); // the new account waits for its first login
       setName('');
       setEmail('');
       setUsername('');
+      setNewPlan('free');
       users.reload();
+      plans.reload();
     } catch (err) {
       setFormErr({ form: errorMessage(err) });
     } finally {
@@ -123,7 +182,9 @@ export function CoachesPage() {
   const all = (users.data ?? []).slice().sort((a, b) => Number(b.role === 'admin') - Number(a.role === 'admin') || a.name.localeCompare(b.name));
   const groupOf = (u: User) => (!u.isActive ? 'off' : u.mustChangePassword ? 'waiting' : 'active');
   const counts = { active: all.filter((u) => groupOf(u) === 'active').length, waiting: all.filter((u) => groupOf(u) === 'waiting').length, off: all.filter((u) => groupOf(u) === 'off').length };
-  const list = all.filter((u) => groupOf(u) === filter);
+  const inGroup = all.filter((u) => groupOf(u) === filter);
+  const list = inGroup.filter((u) => planFilter === 'all' || (u.role === 'coach' && u.plan === planFilter));
+  const planCount = (id: PlanId) => inGroup.filter((u) => u.role === 'coach' && u.plan === id).length;
 
   return (
     <main className="page" id="main">
@@ -145,6 +206,14 @@ export function CoachesPage() {
               <Chip label="Deactivated" count={counts.off} active={filter === 'off'} onClick={() => setFilter('off')} />
             </ChipGroup>
           )}
+          {users.data && (
+            <ChipGroup label="Show plans">
+              <Chip label="All plans" count={inGroup.filter((u) => u.role === 'coach').length} active={planFilter === 'all'} onClick={() => setPlanFilter('all')} />
+              {PLAN_IDS.map((id) => (
+                <Chip key={id} label={planLabel(id)} count={planCount(id)} active={planFilter === id} onClick={() => setPlanFilter(id)} />
+              ))}
+            </ChipGroup>
+          )}
           <p className="small">You see counts only: never athletes, reports or video.</p>
           {users.data && list.length === 0 && <p className="small">No accounts in this group.</p>}
           {users.data && list.length > 0 && (
@@ -154,6 +223,7 @@ export function CoachesPage() {
                   <tr>
                     <th scope="col">Account</th>
                     <th scope="col">Status</th>
+                    <th scope="col">Plan</th>
                     <th scope="col">Athletes</th>
                     <th scope="col">Runs this month</th>
                     <th scope="col">Last login</th>
@@ -162,76 +232,110 @@ export function CoachesPage() {
                 </thead>
                 <tbody>
                   {list.map((u) => (
-                    <tr key={u.id}>
-                      <td>
-                        <strong>{u.name}</strong> {u.role === 'admin' && <span className="chip">Admin</span>}
-                        <br />
-                        <span className="small">
-                          {u.username}
-                          {u.email ? ` · ${u.email}` : ''}
-                        </span>
-                      </td>
-                      <td data-label="Status">
-                        <Status u={u} />
-                      </td>
-                      <td data-label="Athletes" className="mono">
-                        {u.role === 'admin' ? '—' : u.athleteCount}
-                      </td>
-                      <td data-label="Runs this month" className="mono">
-                        {u.role === 'admin' ? '—' : u.runsThisMonth}
-                      </td>
-                      <td data-label="Last login" className={u.lastLoginAt ? 'mono' : 'small'}>
-                        {u.lastLoginAt ? fmtDate(u.lastLoginAt) : 'Never'}
-                      </td>
-                      <td data-label="Actions">
-                        {u.id === me?.id ? (
-                          <span className="small">You</span>
-                        ) : confirm?.id === u.id ? (
-                          <span className="row">
-                            <span className="small">
-                              {confirm.action === 'delete'
-                                ? 'Delete this account for good, with all its athletes, analyses, videos and share links? This cannot be undone.'
-                                : confirm.action === 'deactivate'
-                                  ? 'Deactivate and log them out?'
-                                  : 'Issue a new one-time password and log them out?'}
+                    <Fragment key={u.id}>
+                      <tr>
+                        <td>
+                          <strong>{u.name}</strong> {u.role === 'admin' && <span className="chip">Admin</span>}
+                          <br />
+                          <span className="small">
+                            {u.username}
+                            {u.email ? ` · ${u.email}` : ''}
+                          </span>
+                        </td>
+                        <td data-label="Status">
+                          <Status u={u} />
+                        </td>
+                        <td data-label="Plan">
+                          {u.role === 'coach' ? (
+                            <span className="plan-cell">
+                              <span className="chip">{planLabel(u.plan)}</span>
+                              <span className="small mono">{aiText(u)}</span>
                             </span>
-                            <button
-                              type="button"
-                              className="btn btn-danger"
-                              disabled={busy === u.id}
-                              onClick={() => (confirm.action === 'delete' ? remove(u) : act(u, confirm.action))}
-                            >
-                              {confirm.action === 'delete' ? 'Delete permanently' : 'Confirm'}
-                            </button>
-                            <button type="button" className="btn btn-quiet" onClick={() => setConfirm(null)}>
-                              Cancel
-                            </button>
-                          </span>
-                        ) : (
-                          <span className="row">
-                            {u.isActive ? (
-                              <>
-                                <button type="button" className="link-btn" onClick={() => setConfirm({ id: u.id, action: 'reset_password' })}>
-                                  {u.mustChangePassword ? 'Issue new one-time password' : 'Reset password'}
+                          ) : (
+                            '—'
+                          )}
+                        </td>
+                        <td data-label="Athletes" className="mono">
+                          {u.role === 'admin' ? '—' : u.athleteCount}
+                        </td>
+                        <td data-label="Runs this month" className="mono">
+                          {u.role === 'admin' ? '—' : u.runsThisMonth}
+                        </td>
+                        <td data-label="Last login" className={u.lastLoginAt ? 'mono' : 'small'}>
+                          {u.lastLoginAt ? fmtDate(u.lastLoginAt) : 'Never'}
+                        </td>
+                        <td data-label="Actions">
+                          {u.id === me?.id ? (
+                            <span className="small">You</span>
+                          ) : confirm?.id === u.id ? (
+                            <span className="row">
+                              <span className="small">
+                                {confirm.action === 'delete'
+                                  ? 'Delete this account for good, with all its athletes, analyses, videos and share links? This cannot be undone.'
+                                  : confirm.action === 'deactivate'
+                                    ? 'Deactivate and log them out?'
+                                    : 'Issue a new one-time password and log them out?'}
+                              </span>
+                              <button
+                                type="button"
+                                className="btn btn-danger"
+                                disabled={busy === u.id}
+                                onClick={() => (confirm.action === 'delete' ? remove(u) : act(u, confirm.action))}
+                              >
+                                {confirm.action === 'delete' ? 'Delete permanently' : 'Confirm'}
+                              </button>
+                              <button type="button" className="btn btn-quiet" onClick={() => setConfirm(null)}>
+                                Cancel
+                              </button>
+                            </span>
+                          ) : (
+                            <span className="row">
+                              {u.role === 'coach' && (
+                                <button type="button" className="link-btn" aria-expanded={planOpen === u.id} onClick={() => setPlanOpen(planOpen === u.id ? null : u.id)}>
+                                  Change plan
                                 </button>
-                                <button type="button" className="link-btn" onClick={() => setConfirm({ id: u.id, action: 'deactivate' })}>
-                                  Deactivate
-                                </button>
-                              </>
-                            ) : (
-                              <>
-                                <button type="button" className="link-btn" disabled={busy === u.id} onClick={() => act(u, 'reactivate')}>
-                                  Reactivate
-                                </button>
-                                <button type="button" className="link-btn link-danger" disabled={busy === u.id} onClick={() => setConfirm({ id: u.id, action: 'delete' })}>
-                                  Delete account
-                                </button>
-                              </>
-                            )}
-                          </span>
-                        )}
-                      </td>
-                    </tr>
+                              )}
+                              {u.isActive ? (
+                                <>
+                                  <button type="button" className="link-btn" onClick={() => setConfirm({ id: u.id, action: 'reset_password' })}>
+                                    {u.mustChangePassword ? 'Issue new one-time password' : 'Reset password'}
+                                  </button>
+                                  <button type="button" className="link-btn" onClick={() => setConfirm({ id: u.id, action: 'deactivate' })}>
+                                    Deactivate
+                                  </button>
+                                </>
+                              ) : (
+                                <>
+                                  <button type="button" className="link-btn" disabled={busy === u.id} onClick={() => act(u, 'reactivate')}>
+                                    Reactivate
+                                  </button>
+                                  <button type="button" className="link-btn link-danger" disabled={busy === u.id} onClick={() => setConfirm({ id: u.id, action: 'delete' })}>
+                                    Delete account
+                                  </button>
+                                </>
+                              )}
+                            </span>
+                          )}
+                        </td>
+                      </tr>
+                      {planOpen === u.id && plans.data && (
+                        <tr className="plan-row">
+                          <td colSpan={7}>
+                            <PlanPanel
+                              u={u}
+                              plans={plans.data}
+                              onDone={(saved) => {
+                                setPlanOpen(null);
+                                if (saved) {
+                                  users.reload();
+                                  plans.reload();
+                                }
+                              }}
+                            />
+                          </td>
+                        </tr>
+                      )}
+                    </Fragment>
                   ))}
                 </tbody>
               </table>
@@ -255,6 +359,7 @@ export function CoachesPage() {
             required
           />
           <Field label="Email (optional)" type="email" value={email} onChange={(e) => setEmail(e.target.value)} error={formErr.email} autoComplete="off" />
+          <Segmented label="Plan" value={newPlan} onChange={setNewPlan} options={PLAN_IDS.map((id) => ({ value: id, label: planLabel(id) || id }))} />
           {formErr.form && (
             <p className="error-text" role="alert">
               {formErr.form}

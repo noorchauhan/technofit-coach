@@ -47,7 +47,7 @@ function groupSummary(list: MetricResultT[]): { tone: Tone; label: string } {
 }
 
 export function RunMeasures() {
-  const { d, insight, insightLoading, insightError, loadInsight } = useRun();
+  const { d, insight, insightLoading, insightError, loadInsight, aiUsage, aiLimit } = useRun();
   const metrics = useMemo(() => sortMetrics(d), [d]);
   const counts = { work: metrics.filter((m) => inFilter(m, 'work')).length, within: metrics.filter((m) => inFilter(m, 'within')).length, info: metrics.filter((m) => inFilter(m, 'info')).length };
   const [filter, setFilter] = useState<Filter>(counts.work ? 'work' : 'within');
@@ -139,7 +139,16 @@ export function RunMeasures() {
           <span className="small">The full notes, strengths and caveats</span>
         </summary>
         <div className="stack">
-          <FocusCard insight={insight} loading={insightLoading} error={insightError} onRetry={() => loadInsight()} drillsCount={0} onTryAi={() => loadInsight(true)} />
+          <FocusCard
+            insight={insight}
+            loading={insightLoading}
+            error={insightError}
+            onRetry={() => loadInsight()}
+            drillsCount={0}
+            onTryAi={() => loadInsight(true)}
+            usage={aiUsage}
+            limit={aiLimit}
+          />
         </div>
       </details>
       {(d.score || d.curves.length > 0) && (

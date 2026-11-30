@@ -1,5 +1,5 @@
 import { useOutletContext } from 'react-router-dom';
-import type { AnalysisDetail, AnalysisSummary, InsightRecord, KeypointsFileT } from '@stridewise/shared';
+import type { AnalysisDetail, AnalysisSummary, InsightRecord, KeypointsFileT, PlanStatus } from '@stridewise/shared';
 
 /** Everything the run tabs share, loaded once by the run layout. */
 export type RunCtx = {
@@ -8,6 +8,10 @@ export type RunCtx = {
   insightLoading: boolean;
   insightError: string | null;
   loadInsight: (regenerate?: boolean) => void;
+  /** the coach's plan and AI notes tries this month (null for admins or before it loads) */
+  aiUsage: PlanStatus | null;
+  /** 'site' when the last notes came from the ranges because AI notes are paused for everyone */
+  aiLimit: 'plan' | 'site' | null;
   kp: KeypointsFileT | null;
   kpError: string | null;
   history: AnalysisSummary[];

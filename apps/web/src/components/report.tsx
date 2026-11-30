@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { METRIC_INFO, formatValue, metricName, type AnalysisDetail, type InsightRecord, type KeypointsFileT, type Drill } from '@stridewise/shared';
+import { METRIC_INFO, formatValue, metricName, type AnalysisDetail, type InsightRecord, type KeypointsFileT, type Drill, type PlanStatus } from '@stridewise/shared';
 import { api, errorMessage } from '../api/client';
 import { MetricCard, SymmetryCard } from './metrics';
 import { CycleCurvesCard, FormScoreCard } from './insights';
@@ -45,6 +45,10 @@ export function ReportHeader({ d, title, crumb, actions }: { d: Detailish; title
   );
 }
 
+/** "1 Dec": the day the coach's AI notes tries come back */
+export const resetDay = (u?: PlanStatus | null) =>
+  u ? new Date(u.resetsAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' }) : 'the 1st';
+
 export function FocusCard({
   insight,
   loading,
@@ -53,17 +57,25 @@ export function FocusCard({
   drillsCount,
   athleteFirst,
   onTryAi,
+  usage,
+  limit,
 }: {
   insight: InsightRecord | null;
   loading: boolean;
   error?: string | null;
   onRetry?: () => void;
+  /** the coach's AI notes tries this month (plans); absent on shared pages */
+  usage?: PlanStatus | null;
+  limit?: 'plan' | 'site' | null;
   drillsCount: number;
   athleteFirst?: string;
   /** rule-based or older-prompt notes only: one manual rewrite (current AI notes are never rewritten) */
   onTryAi?: () => void;
 }) {
   const o = insight?.output;
+  const outOfTries = !!usage && usage.left === 0 && insight?.source !== 'llm';
+  // a quiet line in the last fifth of the month's tries
+  const lowOnTries = !!usage && usage.left !== null && usage.left > 0 && !!usage.allowance && usage.left <= Math.max(1, Math.floor(usage.allowance / 5));
   return (
     <section className="card card-gap" aria-labelledby="focus-h" aria-busy={loading}>
       <span className="label" id="focus-h">
@@ -143,18 +155,28 @@ export function FocusCard({
             </p>
           ))}
           <p className="small">
-            {insight?.source === 'llm' ? 'Written by AI from the measurements below.' : 'Written from the reference ranges for the measurements below.'} Not
-            medical advice{athleteFirst ? '' : ''}.
+            {insight?.source === 'llm'
+              ? 'Written by AI from the measurements below.'
+              : limit === 'site'
+                ? `AI notes are paused for everyone until ${resetDay(usage)}. These notes come from the reference ranges.`
+                : outOfTries && usage?.allowance === 0
+                  ? 'Written from the reference ranges. AI notes are not included in your plan.'
+                  : outOfTries
+                  ? `Written from the reference ranges. You’ve used this month’s ${usage?.allowance} AI notes; they come back on ${resetDay(usage)}.`
+                  : 'Written from the reference ranges for the measurements below.'}{' '}
+            Not medical advice{athleteFirst ? '' : ''}.
           </p>
-          {onTryAi && (insight?.source === 'rules' || !o.simple_explanation) && (
+          {lowOnTries && <p className="small">{usage?.left} AI notes left this month.</p>}
+          {onTryAi && (insight?.source === 'rules' || !o.simple_explanation) && !outOfTries && limit !== 'site' && (
             <div className="row no-print">
               <button type="button" className="btn btn-quiet" onClick={onTryAi} disabled={loading}>
-                {loading ? 'Writing…' : insight?.source === 'rules' ? 'Try AI-written notes' : 'Add a plain-language summary'}
+                {loading ? 'Writing…' : insight?.source === 'rules' ? 'Write these notes with AI' : 'Add a plain-language summary'}
               </button>
               <span className="small">
                 {insight?.source === 'rules'
                   ? 'Notes are written once and kept. This asks the AI once.'
                   : 'These notes were written before plain-language summaries. This rewrites them once.'}
+                {usage && usage.left !== null ? ` It uses 1 of your ${usage.left} AI notes left this month.` : ''}
               </span>
             </div>
           )}
