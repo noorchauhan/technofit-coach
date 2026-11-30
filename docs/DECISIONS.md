@@ -5,7 +5,7 @@ Choices the docs left open, and places where the build departs from `docs/ML.md`
 ## Platform and tooling
 
 - **Repo root.** The app is built in the root of this build pack, so `docs/`, `design/` and `seed/` stay next to the code they describe. `starter/` is kept as the original reference; the working copies live in `apps/` and `packages/`.
-- **Node 22.13+.** SQLite uses Node's built-in `node:sqlite` (`DatabaseSync`) behind Drizzle's `sqlite-proxy` driver. `better-sqlite3` had no prebuilt binary for the installed Node (24.x on Windows) and needs a C++ toolchain to build. `node:sqlite` needs no native build and runs anywhere Node 22.13+ runs. Migrations are generated with `drizzle-kit generate` and applied by a small migrator in `apps/api/src/db/migrate.ts`.
+- **Node 22.16+** (was 22.13; `statement.setReturnArrays`, used by the Drizzle bridge, arrived in 22.16). SQLite uses Node's built-in `node:sqlite` (`DatabaseSync`) behind Drizzle's `sqlite-proxy` driver. `better-sqlite3` had no prebuilt binary for the installed Node (24.x on Windows) and needs a C++ toolchain to build. `node:sqlite` needs no native build and runs anywhere Node 22.16+ runs. Migrations are generated with `drizzle-kit generate` and applied by a small migrator in `apps/api/src/db/migrate.ts`.
 - **TypeScript 6.0.** TypeScript 7 (the native port) is the npm `latest`, but `typescript-eslint` supports `<6.1`. Pinned `~6.0.3`.
 - **Zod 4** across shared, api and web.
 - **Model download.** `pnpm fetch:models` runs `scripts/fetch-models.mjs`, a Node port of `fetch-models.sh` that works on Windows without bash. It fetches `lite` and `full` by default (`heavy` on request). The `.sh` is kept.
@@ -277,3 +277,29 @@ Built from `stridewise-ux-rebuild-pack/` (PROMPT.md, REBUILD_SPEC.md, COMPONENTS
   - "More options" holds Detail, Keep the video and Import a keypoints file.
 - **Run report:** each tab is wrapped in its own error boundary, so one failing section leaves the header and the other tabs working, and the error is reported to Activity.
 - **Layout rules are tested:** Playwright visits every coach, athlete, public and admin route at 390 and 1280 px and fails on sideways scroll, text under 13 px, or a control under 44 px. Links inside a sentence are exempt, as WCAG 2.5.8 allows.
+
+## Hosting on the BookMyHost server beside the CRMS (2026-11-30, owner request)
+
+- **Same server, kept apart:**
+  - Stridewise lives in `/srv/stridewise`, under its own `stridewise` user and `stridewise` service.
+  - It listens on 127.0.0.1:8790; the CRMS uses 8787.
+  - It has its own address in the existing Caddy, as one marked block. The installer validates the whole Caddyfile before reloading and restores it on any failure.
+  - No Docker, matching the CRMS setup.
+- **Release, not a checkout:**
+  - `scripts/build-release.mjs` bundles the API with esbuild into plain ESM (`server.mjs`, `seed.mjs`, `reset-admin.mjs`) and packs it with the web build, the migrations and the seed files.
+  - The server needs only Node and npm, which installs the one native package, `@node-rs/argon2`, for Linux. There is no pnpm, no tsx and no build step on the shared machine.
+  - The repo has no remote, so the tarball is copied with `scp`.
+- **Paths:** `STRIDEWISE_ROOT` points the API at the release folder for migrations, seed files and the web build. Without it, the repo layout applies unchanged. `HOST` sets the listen address. The secret key file now sits next to the database, which is the same place as before in the repo.
+- **Seeding:** the first admin can be created with a username alone (`ADMIN_USERNAME`); email stays optional.
+- **Node 22.16+**, because the Drizzle bridge uses `statement.setReturnArrays`, which arrived in 22.16.
+- **Memory:** systemd caps the service at 768 MB, next to the CRMS's 3 GB on a 4 GB machine. The server work is light because pose estimation runs in the browser.
+- **Releases:** each update keeps the last three releases, takes a `predeploy` backup first, and switches back by itself if the new release fails its health check.
+- **Backups:**
+  - Local tarballs: 14 days of nightly copies and the last 5 predeploy copies.
+  - Optional restic copies to the CRMS's BookMyHost bucket, using its keys but a separate repository folder and password.
+  - The settings file is included in backups, because `SETTINGS_SECRET` is needed to read saved AI keys.
+- **Assets:** fingerprinted files under `/assets` are cached for a year.
+- **Tested:**
+  - The full e2e suite passes against the bundled release (`E2E_RELEASE=release/stridewise pnpm e2e`).
+  - A production-mode smoke run checked username sign-in, headers, caching, the model file, a localhost-only listener and `reset-admin`.
+  - Not run on the real server yet.

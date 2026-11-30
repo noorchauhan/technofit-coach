@@ -1,6 +1,8 @@
 export type Env = {
   nodeEnv: string;
   port: number;
+  /** address to listen on; blank = every address (dev), 127.0.0.1 behind a proxy */
+  host?: string;
   webOrigin: string;
   databaseUrl: string;
   cookieName: string;
@@ -22,6 +24,7 @@ export function readEnv(src: Record<string, string | undefined> = process.env): 
   return {
     nodeEnv: src.NODE_ENV ?? 'development',
     port: Number(src.PORT ?? 8787),
+    host: src.HOST || undefined,
     webOrigin: src.WEB_ORIGIN ?? 'http://localhost:5173',
     databaseUrl: src.DATABASE_URL ?? 'file:./data/app.db',
     cookieName: src.SESSION_COOKIE_NAME || 'sid',

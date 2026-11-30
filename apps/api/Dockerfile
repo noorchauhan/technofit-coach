@@ -1,7 +1,7 @@
 # Stridewise: API + static web build in one image.
 # Build from the repo root:  docker build -f apps/api/Dockerfile -t stridewise .
 # Run:  docker run -p 8787:8787 --env-file .env -v stridewise-data:/app/apps/api/data stridewise
-# node:sqlite needs Node 22.13+; Node 24 is used here.
+# node:sqlite needs Node 22.16+; Node 24 is used here.
 FROM node:24-slim AS build
 WORKDIR /app
 RUN corepack enable

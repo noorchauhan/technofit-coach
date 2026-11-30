@@ -9,7 +9,7 @@ import { z } from 'zod';
 import { DEFAULT_BANDS } from '@stridewise/biomech';
 import { PASSWORD_MIN } from '@stridewise/shared';
 import { readEnv } from './env';
-import { openDb, API_ROOT, type Db } from './db/client';
+import { openDb, SEED_DIR, type Db } from './db/client';
 import { migrate } from './db/migrate';
 import { users, referenceBands, drills, settings } from './db/schema';
 import { hashPassword } from './auth/password';
@@ -38,7 +38,8 @@ export async function seed(db: Db, env: Record<string, string | undefined>, log 
   if (!admins.length) {
     const email = (env.ADMIN_EMAIL ?? '').trim().toLowerCase();
     const pw = env.ADMIN_INITIAL_PASSWORD ?? '';
-    if (!email || !pw) throw new Error('Set ADMIN_EMAIL and ADMIN_INITIAL_PASSWORD in .env to create the first admin.');
+    if ((!email && !(env.ADMIN_USERNAME ?? '').trim()) || !pw)
+      throw new Error('Set ADMIN_USERNAME (or ADMIN_EMAIL) and ADMIN_INITIAL_PASSWORD in .env to create the first admin.');
     if (pw.length < PASSWORD_MIN) throw new Error(`ADMIN_INITIAL_PASSWORD must be at least ${PASSWORD_MIN} characters.`);
     const username = ((env.ADMIN_USERNAME ?? '').trim() || (email.includes('@') ? email.split('@')[0] : email) || 'admin').toLowerCase();
     await db.insert(users).values({
@@ -73,7 +74,7 @@ export async function seed(db: Db, env: Record<string, string | undefined>, log 
   }
   log(`Reference bands: ${added} added, ${DEFAULT_BANDS.length - added} already present.`);
 
-  const file = drillFile.parse(JSON.parse(readFileSync(resolve(API_ROOT, '../../seed/drills.json'), 'utf8')));
+  const file = drillFile.parse(JSON.parse(readFileSync(resolve(SEED_DIR, 'drills.json'), 'utf8')));
   let dAdded = 0;
   for (const d of file.drills) {
     const ex = await db.select({ id: drills.id }).from(drills).where(eq(drills.id, d.id)).limit(1);
@@ -102,7 +103,8 @@ export async function seed(db: Db, env: Record<string, string | undefined>, log 
   log('Settings ready.');
 }
 
-const isMain = process.argv[1] && resolve(process.argv[1]).replace(/\\/g, '/').endsWith('src/seed.ts');
+// run directly: `tsx src/seed.ts` in the repo, or `node seed.mjs` in a release
+const isMain = process.argv[1] && /(src\/seed\.ts|seed\.mjs)$/.test(resolve(process.argv[1]).replace(/\\/g, '/'));
 if (isMain) {
   const env = readEnv();
   const h = openDb(env.databaseUrl);

@@ -38,7 +38,7 @@ Answer to the go-live readiness audit of 26 Nov 2026. Each item says what change
 ## Needs the owner (cannot be done in code)
 
 1. **Film and compare real runners (audit item 3).** Film 10 or more side-on clips at 60 fps or more (slow-motion mode), 3 to 4 m away. Analyse each. Then, for a few of them, open `/lab/label` as admin, mark foot strikes, and run `pnpm compare`. Decide from the results which measures ship at launch.
-2. **Deploy with HTTPS.** Run `deploy/oracle/provision.sh` from Oracle Cloud Shell (see `deploy/oracle/README.md`). Camera recording and app install need HTTPS. The app sets its security headers on every page in production; HSTS comes from Caddy.
+2. **Deploy with HTTPS.** On the BookMyHost server beside the CRMS: `deploy/bookmyhost/README.md` (build the release on your PC, copy it over, run `install.sh` with the chosen address). Camera recording and app install need HTTPS. The app sets its security headers, HSTS included, on every page in production. The Oracle Cloud kit in `deploy/oracle/` remains as an alternative.
 3. **Test a restore once.** `bash deploy/oracle/restore.sh <a backup from ~/stridewise-backups>`. Copy backups off the VM now and then.
 4. **Set a real admin email** on the Account page, and sign in once so the short password is replaced.
 5. **Legal review.** Have the privacy notice (`/privacy`) and the consent wording reviewed against India's DPDP Act, especially for minors and for any photos sent to an AI provider. Add your organisation's name.

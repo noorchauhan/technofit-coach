@@ -1,0 +1,18 @@
+# >>> stridewise (added once by /srv/stridewise/app/deploy/install.sh; the lines above belong to other sites)
+@DOMAIN@ {
+	encode zstd gzip
+	# the app sends its own security headers, HTTPS-only (HSTS) included
+	header -Server
+	# kept videos are capped at 300 MB by the app
+	request_body {
+		max_size 320MB
+	}
+	reverse_proxy 127.0.0.1:@PORT@
+	log {
+		output file /var/log/caddy/stridewise.log {
+			roll_size 10MiB
+			roll_keep 5
+		}
+	}
+}
+# <<< stridewise

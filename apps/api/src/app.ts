@@ -2,10 +2,10 @@ import { Hono } from 'hono';
 import { secureHeaders } from 'hono/secure-headers';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { existsSync, readFileSync } from 'node:fs';
-import { isAbsolute, relative, resolve } from 'node:path';
+import { dirname, isAbsolute, relative, resolve } from 'node:path';
 import type { AppEnv, Deps } from './context';
 import { readEnv, type Env } from './env';
-import { openDb, API_ROOT } from './db/client';
+import { openDb, resolveDbPath, API_ROOT } from './db/client';
 import { migrate } from './db/migrate';
 import { LocalStorage } from './storage';
 import { HttpError, newId } from './util';
@@ -39,6 +39,12 @@ export function providerFactory(env: Env) {
   };
 }
 
+/** The key that encrypts saved API keys lives beside the database (apps/api/data in the repo). */
+function secretKeyPath(databaseUrl: string): string {
+  const db = resolveDbPath(databaseUrl);
+  return db === ':memory:' ? resolve(API_ROOT, 'data/secret.key') : resolve(dirname(db), 'secret.key');
+}
+
 /** Builds dependencies from the environment. Tests pass overrides (in-memory DB, temp storage, mock provider). */
 export function createDeps(overrides: Partial<Deps> & { env?: Env } = {}): Deps {
   const env = overrides.env ?? readEnv();
@@ -57,7 +63,7 @@ export function createDeps(overrides: Partial<Deps> & { env?: Env } = {}): Deps 
     storage: overrides.storage ?? new LocalStorage(env.filesDir ? resolve(API_ROOT, env.filesDir) : resolve(API_ROOT, 'data/files')),
     now: overrides.now ?? (() => Date.now()),
     provider: overrides.provider ?? providerFactory(env),
-    secretKey: overrides.secretKey ?? memo(() => loadSecretKey(env.settingsSecret, resolve(API_ROOT, 'data/secret.key'))),
+    secretKey: overrides.secretKey ?? memo(() => loadSecretKey(env.settingsSecret, secretKeyPath(env.databaseUrl))),
     testApiKey: overrides.testApiKey ?? testApiKey,
     systemPrompt: overrides.systemPrompt ?? loadSystemPrompt(),
   };
@@ -132,6 +138,11 @@ export function createApp(deps: Deps = createDeps()) {
     app.use('/manifest.webmanifest', async (c, next) => {
       await next();
       c.header('content-type', 'application/manifest+json');
+    });
+    // file names under /assets carry a content hash, so browsers may keep them for a year
+    app.use('/assets/*', async (c, next) => {
+      await next();
+      if (c.res.status === 200) c.header('cache-control', 'public, max-age=31536000, immutable');
     });
     app.use('*', serveStatic({ root }));
     app.get('*', (c) => (existsSync(indexPath) ? c.html(readFileSync(indexPath, 'utf8')) : c.text('Not found', 404)));

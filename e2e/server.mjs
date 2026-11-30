@@ -27,10 +27,18 @@ const env = {
   ANTHROPIC_API_KEY: '',
   LLM_MODEL: '',
 };
+// E2E_RELEASE=release/stridewise runs the bundled release (scripts/build-release.mjs) instead of the sources,
+// the way the server runs it: plain node, STRIDEWISE_ROOT at the release, the web build inside it
+const release = process.env.E2E_RELEASE ? resolve(root, process.env.E2E_RELEASE) : null;
+if (release) Object.assign(env, { STRIDEWISE_ROOT: release, WEB_DIST: 'web' });
 const tsx = resolve(root, 'node_modules/.bin/tsx' + (process.platform === 'win32' ? '.cmd' : ''));
-const seed = spawnSync(tsx, ['src/seed.ts'], { cwd: api, env, stdio: 'inherit', shell: process.platform === 'win32' });
+const [cmd, seedArgs, serverArgs, cwd] = release
+  ? [process.execPath, ['--disable-warning=ExperimentalWarning', 'seed.mjs'], ['--disable-warning=ExperimentalWarning', 'server.mjs'], release]
+  : [tsx, ['src/seed.ts'], ['src/server.ts'], api];
+const shell = !release && process.platform === 'win32';
+const seed = spawnSync(cmd, seedArgs, { cwd, env, stdio: 'inherit', shell });
 if (seed.status !== 0) process.exit(seed.status ?? 1);
-const server = spawn(tsx, ['src/server.ts'], { cwd: api, env, stdio: 'inherit', shell: process.platform === 'win32' });
+const server = spawn(cmd, serverArgs, { cwd, env, stdio: 'inherit', shell });
 const stop = () => server.kill();
 process.on('SIGINT', stop);
 process.on('SIGTERM', stop);

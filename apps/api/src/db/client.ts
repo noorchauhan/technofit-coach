@@ -12,7 +12,13 @@ import * as schema from './schema';
 export type Db = SqliteRemoteDatabase<typeof schema>;
 export type DbHandle = { db: Db; sqlite: DatabaseSync; close: () => void };
 
-export const API_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
+/**
+ * The folder relative paths start from: apps/api in the repo, or the release folder when the bundled
+ * server runs with STRIDEWISE_ROOT set (deploy/bookmyhost). The seed files sit at the repo root, or inside
+ * the release folder.
+ */
+export const API_ROOT = process.env.STRIDEWISE_ROOT ? resolve(process.env.STRIDEWISE_ROOT) : resolve(dirname(fileURLToPath(import.meta.url)), '../..');
+export const SEED_DIR = process.env.STRIDEWISE_ROOT ? resolve(API_ROOT, 'seed') : resolve(API_ROOT, '../../seed');
 
 /** `file:./data/app.db` (relative to apps/api), an absolute path, or `:memory:`. */
 export function resolveDbPath(url: string | undefined): string {

@@ -6,7 +6,7 @@ Stridewise is a placeholder name and a coaching aid, not a medical device.
 
 ## Quick start
 
-Needs **Node 22.13 or newer** (SQLite uses Node’s built-in `node:sqlite`) and **pnpm 9**.
+Needs **Node 22.16 or newer** (SQLite uses Node’s built-in `node:sqlite`) and **pnpm 9**.
 
 ```bash
 pnpm install              # also copies the MediaPipe WASM runtime into apps/web/public/mediapipe

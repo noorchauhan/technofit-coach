@@ -1,0 +1,26 @@
+# Installed by deploy/install.sh as /etc/systemd/system/stridewise.service (@NODE@ is replaced).
+[Unit]
+Description=Stridewise running form analysis
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=stridewise
+Group=stridewise
+WorkingDirectory=/srv/stridewise/app
+EnvironmentFile=/etc/stridewise/stridewise.env
+ExecStart=@NODE@ --disable-warning=ExperimentalWarning /srv/stridewise/app/server.mjs
+Restart=on-failure
+RestartSec=3
+# the pose model runs in each coach's browser, so the server stays small; this keeps it from crowding the CRMS
+MemoryMax=768M
+Environment=NODE_OPTIONS=--max-old-space-size=512
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/srv/stridewise/data
+
+[Install]
+WantedBy=multi-user.target

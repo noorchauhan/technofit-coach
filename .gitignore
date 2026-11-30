@@ -12,3 +12,4 @@ playwright-report/
 .scratch/
 .e2e/
 test-results-lab.log
+release/
