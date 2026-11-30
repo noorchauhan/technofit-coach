@@ -22,7 +22,8 @@ import {
   type InsightRecord,
 } from '@stridewise/shared';
 import type { Deps } from '../context';
-import { analyses, athletes, insights } from '../db/schema';
+import { analyses, athletes, insights, users } from '../db/schema';
+import { photosAllowed, reserveTry, settleTry } from '../plans';
 import { storedKeyframes } from '../analysisView';
 import { listBands, listDrills, getSettings } from '../repo';
 import { newId, parseJson, sha256 } from '../util';
@@ -144,28 +145,17 @@ async function keyMomentPhotos(deps: Deps, a: AnalysisRow): Promise<{ images: In
   return { images, moments };
 }
 
-/** Spending cap: AI-written notes this calendar month, per coach and in total. Returns a reason when over. */
-async function overMonthlyLimit(deps: Deps, coachId: string, s: { aiMonthlyLimitPerCoach: number; aiMonthlyLimitTotal: number }): Promise<string | null> {
-  if (!s.aiMonthlyLimitPerCoach && !s.aiMonthlyLimitTotal) return null;
-  const d = new Date(deps.now());
-  const monthStart = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1);
-  const rows = deps.sqlite
-    .prepare(
-      `SELECT a.coach_id AS coach, count(*) AS n FROM insights i JOIN analyses a ON a.id = i.analysis_id
-       WHERE i.source = 'llm' AND i.created_at >= ? GROUP BY a.coach_id`,
-    )
-    .all(monthStart) as { coach: string; n: number }[];
-  const mine = rows.find((r) => r.coach === coachId)?.n ?? 0;
-  const total = rows.reduce((t, r) => t + r.n, 0);
-  if (s.aiMonthlyLimitPerCoach && mine >= s.aiMonthlyLimitPerCoach) return 'This month’s AI notes limit for this coach is reached';
-  if (s.aiMonthlyLimitTotal && total >= s.aiMonthlyLimitTotal) return 'This month’s AI notes limit is reached';
-  return null;
-}
+/** Why notes came from the ranges when a limit stopped the AI call (also used to tell the coach which limit). */
+export const PLAN_LIMIT_REASON = 'This month’s AI notes tries on your plan are used';
+export const SITE_LIMIT_REASON = 'This month’s AI notes limit for everyone is reached';
 
 export async function generateInsight(deps: Deps, a: AnalysisRow, athlete: AthleteRow): Promise<InsightRecord> {
   const input = await buildInputFor(deps, a, athlete);
   const s = await getSettings(deps);
-  const vision = s.visionEnabled ? await keyMomentPhotos(deps, a) : { images: [], moments: [] };
+  const coach = (await deps.db.select().from(users).where(eq(users.id, a.coachId)).limit(1))[0];
+  // photos go to the AI only when the admin's switch is on AND the coach's plan includes them
+  const withPhotos = s.visionEnabled && !!coach && (await photosAllowed(deps, coach));
+  const vision = withPhotos ? await keyMomentPhotos(deps, a) : { images: [], moments: [] };
   if (vision.images.length) input.key_moments = vision.moments;
   const providerName = s.llmProvider;
   const model = s.llmModel || (providerName === 'anthropic' ? ANTHROPIC_DEFAULT_MODEL : '');
@@ -180,50 +170,67 @@ export async function generateInsight(deps: Deps, a: AnalysisRow, athlete: Athle
   if (cachedLlm) return recordFromRow(cachedLlm, true);
 
   const provider = deps.provider(providerName, await resolveApiKey(deps, providerName));
-  let fallbackReason: string | null = !provider
-    ? 'No API key is set for the AI provider'
-    : !model
-      ? 'No AI model is set'
-      : await overMonthlyLimit(deps, a.coachId, s);
+  let fallbackReason: string | null = !provider ? 'No API key is set for the AI provider' : !model ? 'No AI model is set' : !coach ? 'No coach account' : null;
+
+  // one try for this request (plans.ts), whatever happens inside: settled below as used or refunded
+  let tryId: string | null = null;
+  if (!fallbackReason && coach) {
+    const r = await reserveTry(deps, coach, a.id, vision.images.length > 0);
+    if (r.ok) tryId = r.id;
+    else fallbackReason = r.limit === 'plan' ? PLAN_LIMIT_REASON : SITE_LIMIT_REASON;
+  }
 
   if (fallbackReason) {
     const cachedRules = existing.find((r) => r.source === 'rules');
-    if (cachedRules) return recordFromRow(cachedRules, true);
+    if (cachedRules) return { ...recordFromRow(cachedRules, true), fallbackReason };
   }
 
   let tokensIn = 0,
     tokensOut = 0;
+  // did the AI answer at all? An answer that fails the checks was still paid for, so the try counts.
+  let answered = false;
+  const settle = () => {
+    if (!tryId) return;
+    settleTry(deps, tryId, answered ? 'used' : 'refunded', { tokensIn, tokensOut, reason: answered ? undefined : (fallbackReason ?? 'not sent') });
+    tryId = null;
+  };
   if (!fallbackReason && provider) {
-    let retryNote: string | undefined;
-    for (let attempt = 0; attempt < 2; attempt++) {
-      try {
-        const res = await provider.generate(input, {
-          model,
-          system: deps.systemPrompt,
-          jsonSchema: INSIGHT_JSON_SCHEMA,
-          retryNote,
-          ...(vision.images.length ? { images: vision.images } : {}),
-          signal: AbortSignal.timeout(TIMEOUT_MS),
-        });
-        tokensIn += res.tokensIn;
-        tokensOut += res.tokensOut;
-        const parsed = insightOutput.safeParse(res.output);
-        const problems = parsed.success
-          ? checkInsight(parsed.data, input)
-          : parsed.error.issues.slice(0, 8).map((i) => `${i.path.join('.') || 'reply'}: ${i.message}`);
-        if (parsed.success && problems.length === 0) {
-          console.info(`[insights] ${providerName} ${model} ok tokens_in=${tokensIn} tokens_out=${tokensOut}`);
-          return store(deps, a.id, { source: 'llm', provider: providerName, model, inputHash, output: parsed.data, tokensIn, tokensOut, fallbackReason: null });
+    try {
+      let retryNote: string | undefined;
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          const res = await provider.generate(input, {
+            model,
+            system: deps.systemPrompt,
+            jsonSchema: INSIGHT_JSON_SCHEMA,
+            retryNote,
+            ...(vision.images.length ? { images: vision.images } : {}),
+            signal: AbortSignal.timeout(TIMEOUT_MS),
+          });
+          answered = true;
+          tokensIn += res.tokensIn;
+          tokensOut += res.tokensOut;
+          const parsed = insightOutput.safeParse(res.output);
+          const problems = parsed.success
+            ? checkInsight(parsed.data, input)
+            : parsed.error.issues.slice(0, 8).map((i) => `${i.path.join('.') || 'reply'}: ${i.message}`);
+          if (parsed.success && problems.length === 0) {
+            console.info(`[insights] ${providerName} ${model} ok tokens_in=${tokensIn} tokens_out=${tokensOut}`);
+            settle();
+            return store(deps, a.id, { source: 'llm', provider: providerName, model, inputHash, output: parsed.data, tokensIn, tokensOut, fallbackReason: null });
+          }
+          retryNote = problems.join('\n');
+          fallbackReason = 'The AI reply did not pass checks';
+        } catch (e) {
+          fallbackReason = e instanceof Error && e.name === 'TimeoutError' ? 'The AI provider timed out' : 'The AI provider could not be reached';
+          retryNote = undefined;
+          if (attempt === 1) break;
         }
-        retryNote = problems.join('\n');
-        fallbackReason = 'The AI reply did not pass checks';
-      } catch (e) {
-        fallbackReason = e instanceof Error && e.name === 'TimeoutError' ? 'The AI provider timed out' : 'The AI provider could not be reached';
-        retryNote = undefined;
-        if (attempt === 1) break;
       }
+      console.info(`[insights] ${providerName} ${model} fallback tokens_in=${tokensIn} tokens_out=${tokensOut}`);
+    } finally {
+      settle();
     }
-    console.info(`[insights] ${providerName} ${model} fallback tokens_in=${tokensIn} tokens_out=${tokensOut}`);
   }
 
   const output = ruleBasedInsight(input, await listBands(deps));

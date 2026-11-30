@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import { useEffect, useState, type FormEvent } from 'react';
 import { ANTHROPIC_DEFAULT_MODEL, ANTHROPIC_MODELS, type Settings, type KeyStatus } from '@stridewise/shared';
 import type { z } from 'zod';
@@ -182,7 +183,6 @@ export function SettingsPage() {
         llmProvider: res.data.llmProvider,
         llmModel: res.data.llmModel,
         visionEnabled: res.data.visionEnabled,
-        aiMonthlyLimitPerCoach: res.data.aiMonthlyLimitPerCoach,
         aiMonthlyLimitTotal: res.data.aiMonthlyLimitTotal,
       });
   }, [res.data]);
@@ -264,21 +264,17 @@ export function SettingsPage() {
             </span>
           </label>
           <fieldset className="stack-2" style={{ border: 0, padding: 0, margin: 0 }}>
-            <legend className="label">Monthly AI limits</legend>
+            <legend className="label">Monthly AI limit</legend>
+            <p className="small">
+              Each coach’s own monthly AI notes tries come from their plan. <Link to="/admin/plans">Set them in Plans</Link>.
+            </p>
             <div className="form-grid">
               <Field
-                label="Notes per coach per month"
-                inputMode="numeric"
-                value={String(s.aiMonthlyLimitPerCoach)}
-                onChange={(e) => setS({ ...s, aiMonthlyLimitPerCoach: Math.max(0, Math.round(Number(e.target.value.replace(/\D/g, '')) || 0)) })}
-                hint="0 means no limit."
-              />
-              <Field
-                label="Notes for everyone per month"
+                label="AI notes for everyone per month"
                 inputMode="numeric"
                 value={String(s.aiMonthlyLimitTotal)}
                 onChange={(e) => setS({ ...s, aiMonthlyLimitTotal: Math.max(0, Math.round(Number(e.target.value.replace(/\D/g, '')) || 0)) })}
-                hint="Every report makes one paid AI call. Over a limit, notes are written from the reference ranges instead."
+                hint="A guard on the AI bill above all plans. 0 means no limit. Over it, notes come from the reference ranges for everyone until the 1st."
               />
             </div>
           </fieldset>

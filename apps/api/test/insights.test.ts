@@ -234,6 +234,8 @@ describe('vision check', () => {
   async function setVision(on: boolean) {
     const admin = await t.adminCookie();
     await t.req('PUT', '/api/admin/settings', { cookie: admin, json: { llmProvider: 'openrouter', llmModel: 'test/model', visionEnabled: on } });
+    // photos are part of Premium and Ultra (docs/PLANS_DESIGN.md); new coaches start on Free
+    await t.req('PATCH', `/api/admin/users/${coach.id}`, { cookie: admin, json: { plan: 'premium' } });
   }
   type Call = { input: InsightInput; images?: { caption: string; jpegBase64: string }[] };
   function capture() {
@@ -283,12 +285,10 @@ describe('vision check', () => {
 });
 
 describe('monthly AI limits', () => {
-  it('over the per-coach limit, notes come from the reference ranges and the AI is not called', async () => {
+  it('over the plan allowance, notes come from the reference ranges and the AI is not called', async () => {
     const admin = await t.adminCookie();
-    await t.req('PUT', '/api/admin/settings', {
-      cookie: admin,
-      json: { llmProvider: 'openrouter', llmModel: 'test/model', visionEnabled: false, aiMonthlyLimitPerCoach: 1, aiMonthlyLimitTotal: 0 },
-    });
+    await t.req('PUT', '/api/admin/settings', { cookie: admin, json: { llmProvider: 'openrouter', llmModel: 'test/model', visionEnabled: false, aiMonthlyLimitTotal: 0 } });
+    await t.req('PATCH', `/api/admin/users/${coach.id}`, { cookie: admin, json: { aiAllowance: 1 } });
     const p = mockProvider([validFor]);
     t.mock.provider = p;
     const first = await (await t.req('POST', `/api/analyses/${analysisId}/insights`, { cookie: coach.cookie, json: {} })).json();
@@ -297,7 +297,7 @@ describe('monthly AI limits', () => {
     const second = (await t.analysis(coach.cookie, athleteId)).id;
     const rec = await (await t.req('POST', `/api/analyses/${second}/insights`, { cookie: coach.cookie, json: {} })).json();
     expect(rec.source).toBe('rules');
-    expect(rec.fallbackReason).toMatch(/limit/);
+    expect(rec.limit).toBe('plan');
     expect(p.calls.length).toBe(1);
   });
 });

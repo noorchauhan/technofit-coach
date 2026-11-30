@@ -51,4 +51,5 @@ export const toUser = (u: UserRow): User => ({
   mustChangePassword: u.mustChangePassword,
   createdAt: u.createdAt,
   lastLoginAt: u.lastLoginAt ?? null,
+  plan: u.role === 'coach' ? u.plan : null,
 });

@@ -11,9 +11,11 @@ import {
   llmProvider as llmProviderSchema,
   putApiKeyBody,
   testApiKeyBody,
+  putPlansBody,
 } from '@stridewise/shared';
 import type { AppEnv } from '../context';
-import { users, referenceBands, drills, athletes, analyses } from '../db/schema';
+import { users, referenceBands, drills, athletes, analyses, plans } from '../db/schema';
+import { adminPlans, allowanceOf, listPlans, monthKey, triesText, usageByCoach } from '../plans';
 import { removeAnalysis } from '../analysisView';
 import { body, HttpError, newId, notFound } from '../util';
 import { hashPassword, oneTimePassword } from '../auth/password';
@@ -41,7 +43,22 @@ admin.get('/users', async (c) => {
       r.n,
     ]),
   );
-  return c.json(rows.map((u) => ({ ...toUser(u), athleteCount: athletesBy.get(u.id) ?? 0, runsThisMonth: runsBy.get(u.id) ?? 0 })));
+  const plansById = new Map((await listPlans(deps)).map((p) => [p.id, p]));
+  const aiUsed = usageByCoach(deps);
+  return c.json(
+    rows.map((u) => {
+      const used = aiUsed.get(u.id) ?? 0;
+      const allowance = u.role === 'coach' ? allowanceOf(u, plansById.get(u.plan)!) : null;
+      return {
+        ...toUser(u),
+        athleteCount: athletesBy.get(u.id) ?? 0,
+        runsThisMonth: runsBy.get(u.id) ?? 0,
+        aiAllowance: u.role === 'coach' ? (u.aiAllowance ?? null) : null,
+        aiUsed: used,
+        aiLeft: allowance === null ? null : Math.max(0, allowance - used),
+      };
+    }),
+  );
 });
 
 admin.post('/users', async (c) => {
@@ -65,9 +82,11 @@ admin.post('/users', async (c) => {
     createdAt: deps.now(),
     lastLoginAt: null,
     passwordChangedAt: null,
+    plan: b.plan,
+    aiAllowance: null,
   };
   await deps.db.insert(users).values(row);
-  await audit(c, 'user_create', { type: 'user', id: row.id });
+  await audit(c, 'user_create', { type: 'user', id: row.id }, undefined, `Plan: ${(await listPlans(deps)).find((p) => p.id === b.plan)?.label ?? b.plan}`);
   return c.json({ user: toUser(row), oneTimePassword: password }, 201);
 });
 
@@ -77,6 +96,22 @@ admin.patch('/users/:id', async (c) => {
   const id = c.req.param('id');
   const u = (await deps.db.select().from(users).where(eq(users.id, id)).limit(1))[0];
   if (!u) throw notFound('User not found');
+  if (!('action' in b)) {
+    // plan and custom monthly number: coaches only (admins have no plan)
+    if (u.role !== 'coach') throw notFound('User not found');
+    const labels = new Map((await listPlans(deps)).map((p) => [p.id, p.label]));
+    if (b.plan !== undefined && b.plan !== u.plan) {
+      await deps.db.update(users).set({ plan: b.plan }).where(eq(users.id, id));
+      await audit(c, 'plan_change', { type: 'user', id }, undefined, `${labels.get(u.plan)} → ${labels.get(b.plan)}`);
+    }
+    if (b.aiAllowance !== undefined && b.aiAllowance !== u.aiAllowance) {
+      await deps.db.update(users).set({ aiAllowance: b.aiAllowance }).where(eq(users.id, id));
+      const txt = (n: number | null) => (n === null ? 'plan’s number' : `${n} a month`);
+      await audit(c, 'allowance_change', { type: 'user', id }, undefined, `${txt(u.aiAllowance ?? null)} → ${txt(b.aiAllowance)}`);
+    }
+    const updated = (await deps.db.select().from(users).where(eq(users.id, id)).limit(1))[0];
+    return c.json({ user: toUser(updated) });
+  }
   const me = c.get('user');
   if (u.id === me.id && b.action !== 'reactivate') throw new HttpError(400, 'You cannot deactivate or reset your own account here');
   let oneTime: string | undefined;
@@ -160,6 +195,29 @@ admin.put('/bands', async (c) => {
   return c.json(await listBands(deps));
 });
 
+// ---------- plans: Free, Premium, Ultra (docs/PLANS_DESIGN.md) ----------
+admin.get('/plans', async (c) => c.json(await adminPlans(c.get('deps'))));
+
+admin.put('/plans', async (c) => {
+  const deps = c.get('deps');
+  const b = await body(c, putPlansBody);
+  const before = new Map((await listPlans(deps)).map((p) => [p.id, p]));
+  for (const p of b.plans) {
+    const old = before.get(p.id);
+    if (old && old.label === p.label && (old.aiTriesMonth ?? null) === p.aiTriesMonth && old.visionAllowed === p.visionAllowed) continue;
+    await deps.db
+      .update(plans)
+      .set({ label: p.label, aiTriesMonth: p.aiTriesMonth, visionAllowed: p.visionAllowed, updatedBy: c.get('user').id, updatedAt: deps.now() })
+      .where(eq(plans.id, p.id));
+    const parts: string[] = [];
+    if (old && (old.aiTriesMonth ?? null) !== p.aiTriesMonth) parts.push(`AI notes ${triesText(old.aiTriesMonth ?? null)} → ${triesText(p.aiTriesMonth)}`);
+    if (old && old.visionAllowed !== p.visionAllowed) parts.push(p.visionAllowed ? 'photos on' : 'photos off');
+    if (old && old.label !== p.label) parts.push(`renamed from ${old.label}`);
+    await audit(c, 'plan_update', { type: 'plan', id: p.id }, undefined, `${p.label}: ${parts.join(', ') || 'saved'}`);
+  }
+  return c.json(await adminPlans(deps));
+});
+
 // ---------- activity: usage per coach and the audit log ----------
 admin.get('/activity', async (c) => {
   const deps = c.get('deps');
@@ -171,14 +229,14 @@ admin.get('/activity', async (c) => {
         (SELECT count(*) FROM athletes a WHERE a.coach_id = u.id AND a.deleted_at IS NULL) AS athletes,
         (SELECT count(*) FROM analyses n WHERE n.coach_id = u.id) AS analysesTotal,
         (SELECT count(*) FROM analyses n WHERE n.coach_id = u.id AND n.created_at >= ?) AS analysesMonth,
-        (SELECT count(*) FROM insights i JOIN analyses n ON n.id = i.analysis_id WHERE n.coach_id = u.id AND i.source = 'llm' AND i.created_at >= ?) AS aiNotesMonth,
+        (SELECT count(*) FROM ai_usage g WHERE g.user_id = u.id AND g.month = ? AND g.status IN ('reserved', 'used')) AS aiNotesMonth,
         (SELECT max(created_at) FROM analyses n WHERE n.coach_id = u.id) AS lastAnalysisAt
        FROM users u WHERE u.role = 'coach' ORDER BY u.name`,
     )
-    .all(monthStart, monthStart);
+    .all(monthStart, monthKey(deps.now()));
   const events = deps.sqlite
     .prepare(
-      `SELECT l.created_at AS at, l.action, l.target_type AS targetType, l.target_id AS targetId, u.name AS actor
+      `SELECT l.created_at AS at, l.action, l.target_type AS targetType, l.target_id AS targetId, l.detail, u.name AS actor
        FROM audit_log l LEFT JOIN users u ON u.id = l.actor_id ORDER BY l.created_at DESC LIMIT 150`,
     )
     .all();

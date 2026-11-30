@@ -15,7 +15,44 @@ export const users = sqliteTable('users', {
   createdAt: integer('created_at').notNull(),
   lastLoginAt: integer('last_login_at'),
   passwordChangedAt: integer('password_changed_at'),
+  /** coaches: Free, Premium or Ultra, set by the admin (ignored for admins) */
+  plan: text('plan', { enum: ['free', 'premium', 'ultra'] }).notNull().default('free'),
+  /** the admin's custom monthly AI notes tries for this coach; null = the plan's number */
+  aiAllowance: integer('ai_allowance'),
 });
+
+/** The admin's numbers for each plan (docs/PLANS_DESIGN.md). */
+export const plans = sqliteTable('plans', {
+  id: text('id', { enum: ['free', 'premium', 'ultra'] }).primaryKey(),
+  label: text('label').notNull(),
+  /** AI notes tries per month; null = unlimited */
+  aiTriesMonth: integer('ai_tries_month'),
+  visionAllowed: integer('vision_allowed', { mode: 'boolean' }).notNull().default(false),
+  updatedBy: text('updated_by'),
+  updatedAt: integer('updated_at').notNull(),
+});
+
+/** One row per AI notes try: reserved before the AI call, then used or refunded. */
+export const aiUsage = sqliteTable(
+  'ai_usage',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    analysisId: text('analysis_id'),
+    /** '2026-12': the calendar month in India time */
+    month: text('month').notNull(),
+    status: text('status', { enum: ['reserved', 'used', 'refunded'] }).notNull(),
+    withPhotos: integer('with_photos', { mode: 'boolean' }).notNull().default(false),
+    reason: text('reason'),
+    tokensIn: integer('tokens_in').notNull().default(0),
+    tokensOut: integer('tokens_out').notNull().default(0),
+    createdAt: integer('created_at').notNull(),
+    settledAt: integer('settled_at'),
+  },
+  (t) => [index('ai_usage_user_month').on(t.userId, t.month), index('ai_usage_month').on(t.month)],
+);
 
 export const sessions = sqliteTable(
   'sessions',
@@ -165,6 +202,8 @@ export const auditLog = sqliteTable('audit_log', {
   targetType: text('target_type'),
   targetId: text('target_id'),
   ip: text('ip'),
+  /** a short note such as "Free → Premium" */
+  detail: text('detail'),
   createdAt: integer('created_at').notNull(),
 });
 

@@ -200,7 +200,7 @@ left(coach)      = max(0, allowance - used)                (unlimited when allow
 | `PATCH /api/admin/users/:id` | admin | **new**: `{ plan?, aiAllowance?: number \| null }`; coaches only (404 for admins and unknown ids); writes `plan_change` / `allowance_change` to Activity with old and new values |
 | `GET /api/admin/activity` | admin | shows the new events, plus `ai_limit_reached` once per coach per month |
 
-All bodies are Zod-validated (rule 8). A coach calling an admin route gets 404, as today.
+All bodies are Zod-validated (rule 8). A coach calling an admin route gets 403, as on every admin route today.
 
 ## 9. Screens
 
@@ -320,7 +320,7 @@ API (Vitest, in-memory DB):
   - a try at 00:01 IST on the 1st counts for the new month.
 - Stale `reserved` rows are refunded at start-up.
 - Admin routes:
-  - only admins can change plans; coaches get 404;
+  - only admins can change plans; coaches get 403;
   - `PATCH` on an admin account returns 404;
   - Activity gets one row per change with old and new values;
   - the admin user list has counts and no athlete fields.

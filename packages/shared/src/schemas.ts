@@ -46,6 +46,46 @@ export const changePasswordBody = z.object({
   currentPassword: z.string().max(200).optional(),
   newPassword: z.string().min(PASSWORD_MIN, `Use at least ${PASSWORD_MIN} characters`).max(200),
 });
+// ---------- plans (docs/PLANS_DESIGN.md) ----------
+export const PLAN_IDS = ['free', 'premium', 'ultra'] as const;
+export const planId = z.enum(PLAN_IDS);
+export type PlanId = z.infer<typeof planId>;
+/** A monthly number of AI notes tries: a whole number, or null for unlimited. */
+export const triesPerMonth = z.number().int().min(0).max(100000).nullable();
+/** The signed-in coach's plan and this month's AI notes tries (India time months). */
+export const planStatus = z.object({
+  id: planId,
+  label: z.string(),
+  /** null = unlimited */
+  allowance: z.number().int().nullable(),
+  used: z.number().int(),
+  /** null = unlimited */
+  left: z.number().int().nullable(),
+  /** when the count goes back to zero (ms, midnight India time on the 1st) */
+  resetsAt: z.number(),
+  photos: z.boolean(),
+  /** true when the admin typed a number for this coach instead of the plan's */
+  custom: z.boolean(),
+});
+export type PlanStatus = z.infer<typeof planStatus>;
+/** Admin › Plans */
+export const adminPlan = z.object({
+  id: planId,
+  label: z.string(),
+  aiTriesMonth: triesPerMonth,
+  visionAllowed: z.boolean(),
+  coaches: z.number().int(),
+  updatedAt: z.number(),
+  updatedBy: z.string().nullable(),
+});
+export type AdminPlan = z.infer<typeof adminPlan>;
+export const putPlansBody = z.object({
+  plans: z
+    .array(z.object({ id: planId, label: z.string().trim().min(1).max(30), aiTriesMonth: triesPerMonth, visionAllowed: z.boolean() }))
+    .min(1)
+    .max(3),
+});
+
 export const user = z.object({
   id,
   username: z.string(),
@@ -56,10 +96,23 @@ export const user = z.object({
   mustChangePassword: z.boolean(),
   createdAt: z.number(),
   lastLoginAt: z.number().nullable(),
+  /** coaches only; admins have no plan */
+  plan: planId.nullable(),
 });
 export type User = z.infer<typeof user>;
+/** GET /api/auth/me: the user, and for coaches their plan and this month's AI notes tries. */
+export const me = user.extend({ planStatus: planStatus.nullable() });
+export type Me = z.infer<typeof me>;
 /** Admin list of accounts: counts only, never athlete names, reports or video. */
-export const adminUser = user.extend({ athleteCount: z.number().int(), runsThisMonth: z.number().int() });
+export const adminUser = user.extend({
+  athleteCount: z.number().int(),
+  runsThisMonth: z.number().int(),
+  /** the admin's custom number for this coach, or null to use the plan's */
+  aiAllowance: z.number().int().nullable(),
+  aiUsed: z.number().int(),
+  /** null = unlimited */
+  aiLeft: z.number().int().nullable(),
+});
 export type AdminUser = z.infer<typeof adminUser>;
 
 // ---------- admin ----------
@@ -67,9 +120,14 @@ export const createCoachBody = z.object({
   name: z.string().trim().min(1, 'Enter a name').max(120),
   username: usernameSchema,
   email: z.preprocess((v) => (typeof v === 'string' && v.trim() === '' ? undefined : v), email.optional()),
+  plan: planId.default('free'),
 });
 export const createCoachResponse = z.object({ user, oneTimePassword: z.string() });
-export const patchUserBody = z.object({ action: z.enum(['deactivate', 'reactivate', 'reset_password']) });
+export const patchUserBody = z.union([
+  z.object({ action: z.enum(['deactivate', 'reactivate', 'reset_password']) }),
+  // coaches only: the plan, and/or a custom monthly number (null = use the plan's)
+  z.object({ plan: planId.optional(), aiAllowance: z.number().int().min(0).max(100000).nullable().optional() }).strict(),
+]);
 export const patchUserResponse = z.object({ user, oneTimePassword: z.string().optional() });
 /** DELETE /api/admin/users/:id (deactivated accounts only): what was removed with the account. */
 export const deleteUserResponse = z.object({ athletes: z.number().int(), analyses: z.number().int() });
@@ -124,8 +182,6 @@ export const settings = z.object({
   llmProvider,
   llmModel: llmModelName,
   visionEnabled: z.boolean(),
-  /** AI-written notes per coach per calendar month; 0 = no limit. Over it, notes come from the reference ranges. */
-  aiMonthlyLimitPerCoach: z.number().int().min(0).max(100000).default(60),
   /** AI-written notes across all coaches per calendar month; 0 = no limit. */
   aiMonthlyLimitTotal: z.number().int().min(0).max(1000000).default(600),
 });
@@ -360,6 +416,13 @@ export const insightRecord = z.object({
   fallbackReason: z.string().optional(),
 });
 export type InsightRecord = z.infer<typeof insightRecord>;
+/** POST /api/analyses/:id/insights: the notes, the coach's tries after this request, and why AI was not used. */
+export const insightResponse = insightRecord.extend({
+  usage: planStatus.nullable(),
+  /** set when these notes came from the ranges because a limit was reached */
+  limit: z.enum(['plan', 'site']).nullable(),
+});
+export type InsightResponse = z.infer<typeof insightResponse>;
 
 export const analysisDetail = analysisSummary.extend({
   athlete: z.object({ id, name: z.string(), heightCm: z.number() }),

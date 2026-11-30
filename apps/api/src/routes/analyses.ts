@@ -9,7 +9,8 @@ import { analyses, shareLinks } from '../db/schema';
 import { body, HttpError, newId, newToken, notFound, parseJson, sha256 } from '../util';
 import { requireUser } from '../auth/middleware';
 import { ownAnalysis, ownAthlete, removeAnalysis, storedKeyframes, toDetail } from '../analysisView';
-import { ensureInsight } from '../llm/insights';
+import { ensureInsight, PLAN_LIMIT_REASON, SITE_LIMIT_REASON } from '../llm/insights';
+import { planStatus } from '../plans';
 import { audit } from '../audit';
 import { TooLargeError } from '../storage';
 
@@ -197,7 +198,9 @@ analysesRoute.post('/:id/insights', async (c) => {
   const deps = c.get('deps');
   const { a, athlete } = await ownAnalysis(deps, c.get('user').id, c.req.param('id'));
   const b = await body(c, insightRequestBody);
-  return c.json(await ensureInsight(deps, a, athlete, { regenerate: b.regenerate === true }));
+  const rec = await ensureInsight(deps, a, athlete, { regenerate: b.regenerate === true });
+  const limit = rec.fallbackReason === PLAN_LIMIT_REASON ? 'plan' : rec.fallbackReason === SITE_LIMIT_REASON ? 'site' : null;
+  return c.json({ ...rec, usage: await planStatus(deps, c.get('user')), limit });
 });
 
 /** The report's share links that still work, newest first (tokens are never shown again). */

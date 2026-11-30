@@ -18,6 +18,9 @@ const ADMIN_ROUTES: [string, string, unknown?][] = [
   ['PATCH', '/api/admin/drills/d01', { title: 'y' }],
   ['GET', '/api/admin/settings'],
   ['PUT', '/api/admin/settings', { llmProvider: 'openrouter', llmModel: 'm', visionEnabled: false }],
+  ['GET', '/api/admin/plans'],
+  ['PUT', '/api/admin/plans', { plans: [] }],
+  ['PATCH', '/api/admin/users/someid', { plan: 'ultra' }],
 ];
 
 describe('admin access', () => {

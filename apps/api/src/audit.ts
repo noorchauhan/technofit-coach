@@ -8,6 +8,8 @@ export async function audit(
   action: string,
   target?: { type: string; id: string },
   actorId?: string | null,
+  /** a short note shown in Activity, such as "Free → Premium" */
+  detail?: string,
 ) {
   const deps = c.get('deps');
   const actor = actorId !== undefined ? actorId : (c.get('user')?.id ?? null);
@@ -18,6 +20,7 @@ export async function audit(
     targetType: target?.type ?? null,
     targetId: target?.id ?? null,
     ip: clientIp(c, deps.env.trustProxy),
+    detail: detail ?? null,
     createdAt: deps.now(),
   });
 }

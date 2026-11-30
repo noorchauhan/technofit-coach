@@ -8,6 +8,7 @@ import { sessions, users } from '../db/schema';
 import { body, clientIp, HttpError } from '../util';
 import { verifyPassword, hashPassword, dummyHash } from '../auth/password';
 import { createSession, deleteSessionByToken, deleteUserSessions, toUser } from '../auth/sessions';
+import { planStatus } from '../plans';
 import { isLimited, recordFailure, clearFailures } from '../auth/ratelimit';
 import { requireUser } from '../auth/middleware';
 import { audit } from '../audit';
@@ -72,7 +73,11 @@ auth.post('/logout', requireUser(), async (c) => {
   return c.body(null, 204);
 });
 
-auth.get('/me', requireUser(), (c) => c.json(toUser(c.get('user'))));
+// the user, and for coaches their plan and this month's AI notes tries
+auth.get('/me', requireUser(), async (c) => {
+  const u = c.get('user');
+  return c.json({ ...toUser(u), planStatus: await planStatus(c.get('deps'), u) });
+});
 
 /** Public support contact for the help and privacy pages: the first active admin with a real email address. */
 auth.get('/support', async (c) => {
