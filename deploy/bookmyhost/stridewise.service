@@ -8,9 +8,9 @@ Wants=network-online.target
 Type=simple
 User=stridewise
 Group=stridewise
-WorkingDirectory=/srv/stridewise/app
+WorkingDirectory=@BASE@/app
 EnvironmentFile=/etc/stridewise/stridewise.env
-ExecStart=@NODE@ --disable-warning=ExperimentalWarning /srv/stridewise/app/server.mjs
+ExecStart=@NODE@ --disable-warning=ExperimentalWarning @BASE@/app/server.mjs
 Restart=on-failure
 RestartSec=3
 # the pose model runs in each coach's browser, so the server stays small; this keeps it from crowding the CRMS
@@ -20,7 +20,7 @@ NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict
 ProtectHome=true
-ReadWritePaths=/srv/stridewise/data
+ReadWritePaths=@BASE@/data
 
 [Install]
 WantedBy=multi-user.target

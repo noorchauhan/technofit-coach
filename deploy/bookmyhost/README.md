@@ -5,12 +5,12 @@ and 443 only. Stridewise moves in next to it without touching it:
 
 | | CRMS | Stridewise |
 | --- | --- | --- |
-| Folder | `/srv/crms` | `/srv/stridewise` |
+| Folder | `/srv/crms` | `/stridewise` |
 | Linux user | `crms` | `stridewise` |
 | Service | `crms` | `stridewise` |
 | Port (localhost only) | 8787 | 8790 |
 | Memory cap | 3 GB | 768 MB |
-| Address | its own domain | its own domain or subdomain |
+| Address | its own domain | `<server-ip>.sslip.io` for now; its own domain or subdomain later |
 | Nightly backup | 4:00 | 3:30 |
 
 The pose model runs in each coach's browser, so the server only stores reports. It needs about 150 MB of
@@ -19,10 +19,15 @@ memory and a few MB of disk per coach per month (more if coaches keep videos).
 The installer adds one marked block to `/etc/caddy/Caddyfile`. It checks the whole file with
 `caddy validate` first and puts the file back if anything is wrong, so the CRMS site cannot be broken by it.
 
-## 0. Once: choose the address
+## 0. The address
 
-Pick an address for Stridewise, for example `run.yourdomain.in`. At your domain registrar, add an **A record**
-for it pointing at the server's IP (TTL 300). Check from your PC: `nslookup run.yourdomain.in` shows the IP.
+**For now: nothing to set up.** Without a domain the installer uses `<server-ip>.sslip.io` (for example
+`203-0-113-7.sslip.io`). sslip.io is a free name service that always points at the IP written in the name,
+so Caddy can get a real HTTPS certificate straight away. Camera recording and installing the app both work.
+
+**Later, a real domain:** add an **A record** at your registrar (for example `run.yourdomain.in`, TTL 300)
+pointing at the server's IP, wait until `nslookup run.yourdomain.in` shows the IP, then run the installer
+again with `DOMAIN=run.yourdomain.in` (see "Change the address" below).
 
 ## 1. On your PC: build the release
 
@@ -49,7 +54,7 @@ ssh -i ~/.ssh/crms_ed25519 deploy@SERVER_IP
 ```bash
 rm -rf ~/stridewise && tar -xzf ~/stridewise-*.tar.gz -C ~ && rm ~/stridewise-*.tar.gz
 node -v        # must be v22.16 or later
-sudo DOMAIN=run.yourdomain.in bash ~/stridewise/deploy/install.sh
+sudo bash ~/stridewise/deploy/install.sh
 ```
 
 If `node -v` is older than v22.16: `sudo apt update && sudo apt install nodejs`, then
@@ -57,13 +62,17 @@ If `node -v` is older than v22.16: `sudo apt update && sudo apt install nodejs`,
 
 The installer checks Node, Caddy and the port, then:
 
-1. creates the `stridewise` user and `/srv/stridewise/{releases,data,backups}`;
+1. creates the `stridewise` user and `/stridewise/{releases,data,backups}`;
 2. writes the settings to `/etc/stridewise/stridewise.env` (root only), with a random `SETTINGS_SECRET`;
 3. installs the release and the password hasher (`npm`, one small package);
 4. creates the database and the first admin;
 5. starts the `stridewise` service and waits for it to answer;
 6. adds the Caddy block and reloads Caddy;
 7. schedules the nightly backup.
+
+The `/stridewise` folder you already made is used as the install folder. The installer sets it to belong to
+root (mode 755) and creates its subfolders, so keep uploading release files to your home folder (`~`), not
+into `/stridewise`.
 
 At the end it prints the address and the **first admin sign-in (username `admin` and a one-time password)**.
 It is shown once and not stored anywhere. Open the address, sign in, and set your own password.
@@ -73,7 +82,7 @@ AI-written notes, and **Admin › Coaches** to add coaches.
 
 ## Updates
 
-Repeat steps 1 to 3 without `DOMAIN=`:
+Repeat steps 1 to 3:
 
 ```bash
 sudo bash ~/stridewise/deploy/install.sh
@@ -83,10 +92,23 @@ It backs up first (stops if the backup fails), keeps your settings and data, swi
 and goes back to the previous one by itself if the new one does not answer. The last three releases stay
 on the server.
 
+## Change the address
+
+Once the new name points at the server:
+
+```bash
+sudo DOMAIN=run.yourdomain.in bash ~/stridewise/deploy/install.sh
+```
+
+It backs up, updates the address in the settings, swaps the Stridewise block in the Caddyfile (checked with
+`caddy validate`, put back if anything fails) and reloads Caddy. Coaches sign in again at the new address,
+and links already shared under the old address stop working, so send new ones. `DOMAIN=sslip` goes back to
+the sslip.io name.
+
 ## Going back
 
 ```bash
-sudo bash /srv/stridewise/app/deploy/rollback.sh
+sudo bash /stridewise/app/deploy/rollback.sh
 ```
 
 That changes the code only. If the newer release changed the database, also restore the `predeploy` backup
@@ -94,14 +116,14 @@ taken just before it (below).
 
 ## Backups
 
-Every night at 3:30 and before every update: `/srv/stridewise/backups/stridewise-<tag>-<time>.tar.gz`.
+Every night at 3:30 and before every update: `/stridewise/backups/stridewise-<tag>-<time>.tar.gz`.
 Each holds the database, the stored files (keyframes, keypoints, kept videos) and the settings. 14 days of
 nightly copies and the last 5 `predeploy` copies are kept. Log: `/var/log/stridewise-backup.log`.
 
 **Off-site (recommended), once:**
 
 ```bash
-sudo bash /srv/stridewise/app/deploy/offsite-setup.sh
+sudo bash /stridewise/app/deploy/offsite-setup.sh
 ```
 
 It sends the same backups to the BookMyHost bucket the CRMS already uses. It uses the CRMS's bucket keys
@@ -113,17 +135,17 @@ password into your password manager**: without it the off-site copies cannot be 
 From a local backup:
 
 ```bash
-sudo bash /srv/stridewise/app/deploy/restore.sh /srv/stridewise/backups/stridewise-nightly-<time>.tar.gz
+sudo bash /stridewise/app/deploy/restore.sh /stridewise/backups/stridewise-nightly-<time>.tar.gz
 ```
 
 From the off-site copy:
 
 ```bash
 sudo bash -c 'set -a; . /root/.stridewise-offsite.env; restic snapshots --host stridewise; restic restore latest --host stridewise --target /root/stridewise-restore'
-sudo bash /srv/stridewise/app/deploy/restore.sh --dir /root/stridewise-restore
+sudo bash /stridewise/app/deploy/restore.sh --dir /root/stridewise-restore
 ```
 
-The data in place before a restore is moved to `/srv/stridewise/data.before-restore-<time>`, never deleted.
+The data in place before a restore is moved to `/stridewise/data.before-restore-<time>`, never deleted.
 
 ## Everyday commands
 
@@ -132,15 +154,15 @@ The data in place before a restore is moved to `/srv/stridewise/data.before-rest
 | Is it running? | `systemctl status stridewise` |
 | Its log | `journalctl -u stridewise -n 100` |
 | Restart | `sudo systemctl restart stridewise` |
-| Locked out of the admin account | `cd /srv/stridewise/app && sudo bash -c 'set -a; . /etc/stridewise/stridewise.env; runuser -u stridewise -m -- node --disable-warning=ExperimentalWarning reset-admin.mjs admin'` |
+| Locked out of the admin account | `cd /stridewise/app && sudo bash -c 'set -a; . /etc/stridewise/stridewise.env; runuser -u stridewise -m -- node --disable-warning=ExperimentalWarning reset-admin.mjs admin'` |
 | Settings (AI keys can also go here) | `sudo nano /etc/stridewise/stridewise.env`, then restart |
-| Version running | `cat /srv/stridewise/app/VERSION` |
+| Version running | `cat /stridewise/app/VERSION` |
 | Web access log | `/var/log/caddy/stridewise.log` |
 
 ## If something goes wrong
 
 - **The installer stops with "Port 8790 is already in use".** Run it with another port:
-  `sudo DOMAIN=... PORT=8791 bash ~/stridewise/deploy/install.sh`.
+  `sudo PORT=8791 bash ~/stridewise/deploy/install.sh` (first install only).
 - **The site shows a certificate error for a few minutes.** Caddy gets the certificate on the first visit,
   once DNS points at the server. Check `nslookup` and `journalctl -u caddy -n 30`.
 - **"Caddy rejected the new block".** The Caddyfile was put back as it was; the CRMS is unaffected.

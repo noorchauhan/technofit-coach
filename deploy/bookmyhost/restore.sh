@@ -1,12 +1,12 @@
 #!/bin/bash
 # Restores Stridewise data from a backup made by backup.sh. Run as root:
-#   sudo bash /srv/stridewise/app/deploy/restore.sh /srv/stridewise/backups/stridewise-nightly-20261201-033000.tar.gz
+#   sudo bash <install folder>/app/deploy/restore.sh <install folder>/backups/stridewise-nightly-20261201-033000.tar.gz
 # From the off-site copy, first fetch the files with restic (see README.md, "Restore"), then run this
 # with --dir <folder> instead of a tarball.
-# The current data is moved aside to /srv/stridewise/data.before-restore-<time>, never deleted.
+# The current data is moved aside to <install folder>/data.before-restore-<time>, never deleted.
 set -euo pipefail
 [ "$(id -u)" = 0 ] || { echo "Run as root: sudo bash $0 <backup.tar.gz>" >&2; exit 1; }
-BASE=/srv/stridewise
+BASE="$(dirname "$(grep '^STRIDEWISE_ROOT=' /etc/stridewise/stridewise.env | cut -d= -f2)")"
 DATA=$BASE/data
 WORK="$(mktemp -d)"
 ASIDE=""

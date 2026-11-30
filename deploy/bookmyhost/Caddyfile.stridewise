@@ -1,4 +1,4 @@
-# >>> stridewise (added once by /srv/stridewise/app/deploy/install.sh; the lines above belong to other sites)
+# >>> stridewise (managed by @BASE@/app/deploy/install.sh; the lines above belong to other sites)
 @DOMAIN@ {
 	encode zstd gzip
 	# the app sends its own security headers, HTTPS-only (HSTS) included

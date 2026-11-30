@@ -1,7 +1,7 @@
 #!/bin/bash
 # One-time: send Stridewise backups off the server too, into its own restic repository in the same
 # BookMyHost bucket the CRMS already uses. Run as root after the CRMS off-site backup is working:
-#   sudo bash /srv/stridewise/app/deploy/offsite-setup.sh
+#   sudo bash /stridewise/app/deploy/offsite-setup.sh
 # It reuses the bucket keys in /root/.crms-offsite.env (so a key change there applies here as well), puts
 # Stridewise in its own folder of the bucket ("stridewise" beside "crms"), and makes its own encryption
 # password in /root/.stridewise-restic-pass. Nothing secret is printed.
@@ -43,6 +43,7 @@ else
   restic init
   echo "Repository created: $REPO"
 fi
-STRIDEWISE_BACKUP_TAG=manual bash /srv/stridewise/app/deploy/backup.sh
+BASE="$(dirname "$(grep '^STRIDEWISE_ROOT=' /etc/stridewise/stridewise.env | cut -d= -f2)")"
+STRIDEWISE_BACKUP_TAG=manual bash "$BASE/app/deploy/backup.sh"
 restic snapshots --host stridewise
 echo "Done. The nightly backup now also goes off-site."

@@ -1,10 +1,10 @@
 #!/bin/bash
 # Goes back to the previous release (the code only; data is not touched). Run as root:
-#   sudo bash /srv/stridewise/app/deploy/rollback.sh
+#   sudo bash <install folder>/app/deploy/rollback.sh
 # If the newer release changed the database, restore the "predeploy" backup taken before it (restore.sh).
 set -euo pipefail
 [ "$(id -u)" = 0 ] || { echo "Run as root: sudo bash $0" >&2; exit 1; }
-BASE=/srv/stridewise
+BASE="$(dirname "$(grep '^STRIDEWISE_ROOT=' /etc/stridewise/stridewise.env | cut -d= -f2)")"
 CUR="$(readlink -f "$BASE/app")"
 PREV="$(ls -1dt "$BASE"/releases/*/ | sed 's#/$##' | grep -v '\.rolled-back$' | grep -vx "$CUR" | head -1 || true)"
 [ -n "$PREV" ] || { echo "There is no earlier release on this server." >&2; exit 1; }

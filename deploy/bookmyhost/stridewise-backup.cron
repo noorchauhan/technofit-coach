@@ -1,4 +1,4 @@
 # Stridewise nightly backup, 3:30 AM server time (the CRMS backup runs at 4:00, so they do not overlap).
 SHELL=/bin/bash
 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
-30 3 * * * root /bin/bash /srv/stridewise/app/deploy/backup.sh >> /var/log/stridewise-backup.log 2>&1
+30 3 * * * root /bin/bash @BASE@/app/deploy/backup.sh >> /var/log/stridewise-backup.log 2>&1

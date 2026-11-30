@@ -280,8 +280,12 @@ Built from `stridewise-ux-rebuild-pack/` (PROMPT.md, REBUILD_SPEC.md, COMPONENTS
 
 ## Hosting on the BookMyHost server beside the CRMS (2026-11-30, owner request)
 
+- **Folder and address (owner's choice):**
+  - It installs into `/stridewise`, the folder the owner made; `STRIDEWISE_BASE` overrides that on the first install. Every script finds the folder from `STRIDEWISE_ROOT` in the settings.
+  - With no domain yet, the address is `<server-ip>.sslip.io`, so HTTPS works without DNS.
+  - Running the installer again with `DOMAIN=` swaps the address: the settings and the marked Caddy block are updated, with the same validate-or-restore step.
 - **Same server, kept apart:**
-  - Stridewise lives in `/srv/stridewise`, under its own `stridewise` user and `stridewise` service.
+  - Stridewise lives in `/stridewise`, under its own `stridewise` user and `stridewise` service.
   - It listens on 127.0.0.1:8790; the CRMS uses 8787.
   - It has its own address in the existing Caddy, as one marked block. The installer validates the whole Caddyfile before reloading and restores it on any failure.
   - No Docker, matching the CRMS setup.

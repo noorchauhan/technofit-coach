@@ -2,11 +2,11 @@
 # Backs up Stridewise: a consistent copy of the database, the stored files (keyframes, keypoints, kept videos),
 # the key file and the settings (SETTINGS_SECRET is needed to read saved AI keys). Run as root.
 #   nightly by /etc/cron.d/stridewise-backup, and before every update by install.sh (tag "predeploy")
-# Local copies: /srv/stridewise/backups (14 days of nightly, the last 5 predeploy).
+# Local copies: <install folder>/backups (14 days of nightly, the last 5 predeploy).
 # Off-site: also sent to the restic repository in /root/.stridewise-offsite.env when that file exists
 # (set it up once with offsite-setup.sh).
 set -euo pipefail
-BASE=/srv/stridewise
+BASE="$(dirname "$(grep '^STRIDEWISE_ROOT=' /etc/stridewise/stridewise.env | cut -d= -f2)")"
 DATA=$BASE/data
 DEST=$BASE/backups
 TAG="${STRIDEWISE_BACKUP_TAG:-nightly}"

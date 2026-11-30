@@ -2,11 +2,14 @@
 # Installs or updates Stridewise on a server that already runs other apps behind Caddy (the BookMyHost VPS
 # with the CRMS). Run as root from the unpacked release folder:
 #
-#   first time:  sudo DOMAIN=run.example.in bash stridewise/deploy/install.sh
+#   first time:  sudo bash stridewise/deploy/install.sh                  (address <server-ip>.sslip.io)
+#                sudo DOMAIN=run.example.in bash stridewise/deploy/install.sh
 #   update:      sudo bash stridewise/deploy/install.sh
+#   new address: sudo DOMAIN=run.example.in bash stridewise/deploy/install.sh   (on any later run)
+# Install folder: /stridewise (or STRIDEWISE_BASE=/other/folder on the first install).
 #
 # What it touches, and nothing else:
-#   /srv/stridewise            releases, data, local backups (user "stridewise")
+#   /stridewise                releases, data, local backups (user "stridewise")
 #   /etc/stridewise/           settings, root only
 #   /etc/systemd/system/stridewise.service
 #   /etc/cron.d/stridewise-backup
@@ -21,8 +24,6 @@ die() { printf '\n!! %s\n' "$*" >&2; exit 1; }
 SRC="$(cd "$(dirname "$0")/.." && pwd)"
 [ -f "$SRC/server.mjs" ] && [ -f "$SRC/VERSION" ] || die "Run this from an unpacked release (stridewise/deploy/install.sh)."
 
-BASE=/srv/stridewise
-DATA=$BASE/data
 CONF_DIR=/etc/stridewise
 ENVF=$CONF_DIR/stridewise.env
 UNIT=/etc/systemd/system/stridewise.service
@@ -30,6 +31,21 @@ CADDYFILE=/etc/caddy/Caddyfile
 VERSION="$(cut -d' ' -f1 "$SRC/VERSION")"
 FIRST=0
 [ -f "$ENVF" ] || FIRST=1
+if [ "$FIRST" = 1 ]; then BASE="${STRIDEWISE_BASE:-/stridewise}"; else BASE="$(dirname "$(grep '^STRIDEWISE_ROOT=' /etc/stridewise/stridewise.env | cut -d= -f2)")"; fi
+case "$BASE" in /*) ;; *) die "STRIDEWISE_BASE must be an absolute path." ;; esac
+DATA=$BASE/data
+
+# "<server-ip>.sslip.io": a free name that always points at that IP, so HTTPS works before any DNS is set up
+sslip_name() {
+  local ip
+  ip="$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for (i = 1; i <= NF; i++) if ($i == "src") { print $(i + 1); exit }}')"
+  case "$ip" in
+    "" | 10.* | 192.168.* | 172.1[6-9].* | 172.2[0-9].* | 172.3[01].* | 100.6[4-9].* | 100.[7-9][0-9].* | 100.1[01][0-9].* | 100.12[0-7].*)
+      ip="$(curl -fs4 --max-time 8 https://api.ipify.org || true)" ;;
+  esac
+  [ -n "$ip" ] || die "Could not find this server's public IP. Give the address instead: sudo DOMAIN=run.example.in bash $0"
+  echo "${ip//./-}.sslip.io"
+}
 
 say "1/9 Checks"
 command -v node >/dev/null || die "Node is not installed. Install Node 22 (the CRMS guide, step 8)."
@@ -41,21 +57,28 @@ command -v systemctl >/dev/null || die "systemd is required."
 NODE_BIN="$(command -v node)"
 echo "Node $(node -v), Caddy $(caddy version | cut -d' ' -f1), release $VERSION"
 
+OLD_DOMAIN=""
 if [ "$FIRST" = 1 ]; then
-  [ -n "${DOMAIN:-}" ] || die "First install: give the address, for example  sudo DOMAIN=run.example.in bash $0"
+  [ -n "${DOMAIN:-}" ] && [ "${DOMAIN:-}" != sslip ] || DOMAIN="$(sslip_name)"
   PORT="${PORT:-8790}"
   if ss -ltnH "( sport = :$PORT )" | grep -q .; then
-    die "Port $PORT is already in use on this server. Choose another: sudo DOMAIN=$DOMAIN PORT=8791 bash $0"
-  fi
-  if grep -qE "^[[:space:]]*$DOMAIN[[:space:]]*\{" "$CADDYFILE" 2>/dev/null; then
-    die "$DOMAIN already has a site block in $CADDYFILE. Use a different address for Stridewise."
+    die "Port $PORT is already in use on this server. Choose another: sudo PORT=8791 bash $0"
   fi
 else
-  DOMAIN="$(grep '^WEB_ORIGIN=' "$ENVF" | sed 's#^WEB_ORIGIN=https\?://##')"
+  OLD_DOMAIN="$(grep '^WEB_ORIGIN=' "$ENVF" | sed 's#^WEB_ORIGIN=https\?://##')"
+  if [ "${DOMAIN:-}" = sslip ]; then DOMAIN="$(sslip_name)"; fi
+  DOMAIN="${DOMAIN:-$OLD_DOMAIN}"
   PORT="$(grep '^PORT=' "$ENVF" | cut -d= -f2)"
 fi
-FREE_MB=$(df -Pm /srv | awk 'NR==2 {print $4}')
-[ "$FREE_MB" -gt 1024 ] || die "Less than 1 GB free on /srv."
+DOMAIN="$(echo "$DOMAIN" | tr 'A-Z' 'a-z' | sed 's#^https\?://##; s#/.*##')"
+echo "$DOMAIN" | grep -qE '^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$' || die "\"$DOMAIN\" is not a valid address."
+if [ "$DOMAIN" != "$OLD_DOMAIN" ] && sed '/^# >>> stridewise/,/^# <<< stridewise/d' "$CADDYFILE" 2>/dev/null | grep -qE "^[[:space:]]*$DOMAIN[[:space:],{]"; then
+  die "$DOMAIN already has a site block in $CADDYFILE (another app). Use a different address for Stridewise."
+fi
+echo "Folder $BASE, address https://$DOMAIN, port $PORT (localhost only)"
+mkdir -p "$BASE"
+FREE_MB=$(df -Pm "$BASE" | awk 'NR==2 {print $4}')
+[ "$FREE_MB" -gt 1024 ] || die "Less than 1 GB free for $BASE."
 
 say "2/9 User and folders"
 id stridewise >/dev/null 2>&1 || useradd --system --home-dir "$BASE" --no-create-home --shell /usr/sbin/nologin stridewise
@@ -91,6 +114,10 @@ else
   say "3/9 Settings kept ($ENVF)"
   say "    Backup before the update"
   STRIDEWISE_BACKUP_TAG=predeploy bash "$BASE/app/deploy/backup.sh" || die "The backup failed, so nothing was changed."
+  if [ "$DOMAIN" != "$OLD_DOMAIN" ]; then
+    sed -i "s#^WEB_ORIGIN=.*#WEB_ORIGIN=https://$DOMAIN#" "$ENVF"
+    echo "Address changes: https://$OLD_DOMAIN -> https://$DOMAIN"
+  fi
 fi
 
 say "4/9 Release $VERSION"
@@ -112,7 +139,7 @@ else
 fi
 
 say "6/9 Service"
-sed -e "s#@NODE@#$NODE_BIN#g" "$REL/deploy/stridewise.service" > "$UNIT"
+sed -e "s#@NODE@#$NODE_BIN#g" -e "s#@BASE@#$BASE#g" "$REL/deploy/stridewise.service" > "$UNIT"
 systemctl daemon-reload
 systemctl enable stridewise >/dev/null 2>&1
 
@@ -137,30 +164,35 @@ fi
 echo "Running $VERSION on 127.0.0.1:$PORT"
 
 say "8/9 Caddy (HTTPS for $DOMAIN)"
-if grep -q '# >>> stridewise' "$CADDYFILE"; then
-  echo "Site block already present; left as it is."
+BLOCK="$(sed -e "s#@DOMAIN@#$DOMAIN#g" -e "s#@PORT@#$PORT#g" -e "s#@BASE@#$BASE#g" "$REL/deploy/Caddyfile.stridewise")"
+CURRENT="$(sed -n '/^# >>> stridewise/,/^# <<< stridewise/p' "$CADDYFILE")"
+if [ "$CURRENT" = "$BLOCK" ]; then
+  echo "Site block unchanged."
 else
-  cp -a "$CADDYFILE" "$CADDYFILE.before-stridewise-$(date +%Y%m%d-%H%M%S)"
-  { echo; sed -e "s#@DOMAIN@#$DOMAIN#g" -e "s#@PORT@#$PORT#g" "$REL/deploy/Caddyfile.stridewise"; } >> "$CADDYFILE"
+  BEFORE="$CADDYFILE.before-stridewise-$(date +%Y%m%d-%H%M%S)"
+  cp -a "$CADDYFILE" "$BEFORE"
+  # only the block between the stridewise markers is ever removed; the lines of other sites stay as they are
+  [ -n "$CURRENT" ] && sed -i '/^# >>> stridewise/,/^# <<< stridewise/d' "$CADDYFILE"
+  printf '\n%s\n' "$BLOCK" >> "$CADDYFILE"
   # the log file belongs to Caddy's user, even if a check below runs as root first
   install -d -m 755 -o caddy -g caddy /var/log/caddy
   [ -f /var/log/caddy/stridewise.log ] || install -m 640 -o caddy -g caddy /dev/null /var/log/caddy/stridewise.log
-  BEFORE="$(ls -t "$CADDYFILE".before-stridewise-* | head -1)"
   if ! caddy validate --config "$CADDYFILE" --adapter caddyfile >/tmp/stridewise-caddy.log 2>&1; then
     cat /tmp/stridewise-caddy.log
     cp -a "$BEFORE" "$CADDYFILE"
-    die "Caddy rejected the new block, so the Caddyfile was put back unchanged. Other sites were not affected."
+    die "Caddy rejected the Stridewise block, so the Caddyfile was put back unchanged. Other sites were not affected."
   fi
   if ! systemctl reload caddy; then
     # a failed reload leaves Caddy on its old config; put the file back so the next run tries again
     cp -a "$BEFORE" "$CADDYFILE"
+    systemctl reload caddy || true
     die "Caddy did not reload, so the Caddyfile was put back. Other sites kept running. See: journalctl -u caddy -n 30"
   fi
-  echo "Added and reloaded. Caddy fetches the HTTPS certificate on the first visit (DNS must point here)."
+  echo "Caddy updated and reloaded. The HTTPS certificate is fetched on the first visit."
 fi
 
 say "9/9 Nightly backup and tidy-up"
-cp "$REL/deploy/stridewise-backup.cron" /etc/cron.d/stridewise-backup
+sed -e "s#@BASE@#$BASE#g" "$REL/deploy/stridewise-backup.cron" > /etc/cron.d/stridewise-backup
 chmod 644 /etc/cron.d/stridewise-backup
 # keep the three newest releases (the running one is always among them)
 ls -1dt "$BASE"/releases/*/ | tail -n +4 | while read -r old; do
