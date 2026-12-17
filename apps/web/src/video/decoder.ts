@@ -150,6 +150,22 @@ async function decodeWebCodecs(file: Blob, onFrame: (f: DecodedFrame) => Promise
   };
   opts.onInfo?.(info);
 
+  const MAX_PENDING = 2;
+const STALL_TIMEOUT_MS = 8_000;
+
+const withTimeout = async <T>(promise: Promise<T>, ms: number, label: string): Promise<T> => {
+  let timerId: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<T>((_, reject) => {
+        timerId = setTimeout(() => reject(new Error(`${label} timed out after ${ms}ms`)), ms);
+      }),
+    ]);
+  } finally {
+    if (timerId !== undefined) clearTimeout(timerId);
+  }
+};
   let index = 0;
   let chain: Promise<void> = Promise.resolve();
   let pending = 0;
@@ -189,23 +205,54 @@ async function decodeWebCodecs(file: Blob, onFrame: (f: DecodedFrame) => Promise
     },
   });
   decoder.configure(config);
+
+  try {
   for (const s of samples) {
     if (opts.signal?.aborted) break;
     if (s.cts / s.timescale - t0 > maxS + 1) continue; // decode order: keep a little slack for reordered frames
     if (failure) break;
-    while ((decoder.decodeQueueSize > 8 || pending > 6) && !failure && !opts.signal?.aborted) await new Promise((r) => setTimeout(r, 4));
-    decoder.decode(
-      new EncodedVideoChunk({
-        type: s.is_sync ? 'key' : 'delta',
-        timestamp: Math.round((s.cts * 1e6) / s.timescale),
-        duration: Math.round((s.duration * 1e6) / s.timescale),
-        data: s.data!,
-      }),
-    );
+    const waitStart = Date.now();
+while ((decoder.decodeQueueSize > 8 || pending > MAX_PENDING) && !failure && !opts.signal?.aborted) {
+  if (Date.now() - waitStart > STALL_TIMEOUT_MS) {
+    failure = new Error('Decoder stalled waiting for frame buffer / back-pressure release');
+    break;
   }
-  if (!opts.signal?.aborted && !failure) await decoder.flush();
+  await new Promise((r) => setTimeout(r, 4));
+}
+if (failure || opts.signal?.aborted) break;
+
+try {
+  decoder.decode(
+    new EncodedVideoChunk({
+      type: s.is_sync ? 'key' : 'delta',
+      timestamp: Math.round((s.cts * 1e6) / s.timescale),
+      duration: Math.round((s.duration * 1e6) / s.timescale),
+      data: s.data!,
+    }),
+  );
+} catch (e) {
+  failure = e;
+  break;
+}
+  }
+  if (!opts.signal?.aborted && !failure) {
+    try {
+      await withTimeout(decoder.flush(), STALL_TIMEOUT_MS, 'VideoDecoder.flush()');
+    } catch (e) {
+      failure = e;
+    }
+  }
+
   await chain;
-  decoder.close();
+} finally {
+  try {
+    if (decoder.state !== 'closed') {
+      decoder.close();
+    }
+  } catch {
+    /* already closed */
+  }
+}
   if (opts.signal?.aborted) throw abortErr();
   if (failure) throw failure;
   if (index === 0) throw new Error('No frames decoded');
@@ -214,35 +261,66 @@ async function decodeWebCodecs(file: Blob, onFrame: (f: DecodedFrame) => Promise
 
 // ---------------- <video> element fallback ----------------
 
-function once(el: HTMLElement, ev: string, timeoutMs = 8000) {
+function once(el: HTMLElement, ev: string, timeoutMs = 8000, signal?: AbortSignal) {
+  if (signal?.aborted) return Promise.reject(abortErr());
   return new Promise<void>((resolve, reject) => {
-    const t = setTimeout(() => reject(new Error(`Timed out waiting for ${ev}`)), timeoutMs);
-    el.addEventListener(
-      ev,
-      () => {
-        clearTimeout(t);
-        resolve();
-      },
-      { once: true },
-    );
+    let settled = false;
+    const onEvent = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(t);
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    };
+    const onAbort = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(t);
+      el.removeEventListener(ev, onEvent);
+      reject(abortErr());
+    };
+    const t = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      signal?.removeEventListener('abort', onAbort);
+      el.removeEventListener(ev, onEvent);
+      reject(new Error(`Timed out waiting for ${ev}`));
+    }, timeoutMs);
+    el.addEventListener(ev, onEvent, { once: true });
+    signal?.addEventListener('abort', onAbort, { once: true });
   });
 }
 
-async function measureFps(video: HTMLVideoElement): Promise<number | null> {
-  if (!('requestVideoFrameCallback' in video)) return null;
+async function measureFps(video: HTMLVideoElement, signal?: AbortSignal): Promise<number | null> {
+  if (!('requestVideoFrameCallback' in video) || signal?.aborted) return null;
   const times: number[] = [];
   await new Promise<void>((resolve) => {
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', finish);
+      resolve();
+    };
+    const timer = setTimeout(finish, 6000);
+    signal?.addEventListener('abort', finish, { once: true });
+
     const cb = (_now: number, meta: VideoFrameCallbackMetadata) => {
+      if (done || signal?.aborted) {
+        finish();
+        return;
+      }
       times.push(meta.mediaTime);
-      if (times.length >= 24 || video.ended) resolve();
+      if (times.length >= 24 || video.ended) finish();
       else video.requestVideoFrameCallback(cb);
     };
     video.requestVideoFrameCallback(cb);
     video.playbackRate = 0.25; // slow playback so no frame is skipped while measuring
-    video.play().catch(() => resolve());
-    setTimeout(resolve, 6000);
+    video.play().catch(() => finish());
   });
   video.pause();
+  if (signal?.aborted) return null;
   const d = times
     .slice(1)
     .map((t, i) => t - times[i])
@@ -260,10 +338,10 @@ async function decodeVideoElement(file: Blob, onFrame: (f: DecodedFrame) => Prom
   video.preload = 'auto';
   video.src = url;
   try {
-    await once(video, 'loadeddata', 15000);
-    const fps = (await measureFps(video)) ?? 30;
+    await once(video, 'loadeddata', 15000, opts.signal);
+    const fps = (await measureFps(video, opts.signal)) ?? 30;
     video.currentTime = 0;
-    await once(video, 'seeked').catch(() => undefined);
+    await once(video, 'seeked', 8000, opts.signal).catch(() => undefined);
     const { width, height } = outSize(video.videoWidth, video.videoHeight, 0, maxLong);
     const durS = Math.min(video.duration, opts.maxDurationS ?? DEFAULT_MAX_DURATION_S);
     const durationMs = durS * 1000;
@@ -277,13 +355,20 @@ async function decodeVideoElement(file: Blob, onFrame: (f: DecodedFrame) => Prom
       const target = (k + 0.5) / fps; // aim mid-frame so rounding lands on frame k
       if (target >= video.duration) break;
       const presented = hasRvfc
-        ? new Promise<number>((resolve) => {
-            video.requestVideoFrameCallback((_n, meta) => resolve(meta.mediaTime));
-            setTimeout(() => resolve(target), 1000);
-          })
-        : null;
-      video.currentTime = target;
-      await once(video, 'seeked');
+  ? new Promise<number>((resolve) => {
+      let done = false;
+      const finish = (t: number) => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        resolve(t);
+      };
+      const timer = setTimeout(() => finish(target), 80);
+      video.requestVideoFrameCallback((_n, meta) => finish(meta.mediaTime));
+    })
+  : null;
+video.currentTime = target;
+await once(video, 'seeked', 8000, opts.signal);
       const mediaT = presented ? await presented : target;
       const tMs = mediaT * 1000;
       if (tMs <= lastT) continue; // same frame presented twice

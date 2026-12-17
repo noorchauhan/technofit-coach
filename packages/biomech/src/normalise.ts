@@ -118,7 +118,30 @@ export function normalise(frames: Frame[], opts: NormaliseOptions): Signals | nu
   const fs = Math.min(480, Math.max(10, Math.round(fpsNative)));
   const step = 1000 / fs;
   const t: number[] = [];
-  for (let tt = tRaw[0]; tt <= tRaw[N - 1] + 1e-6; tt += step) t.push(tt);
+  const start = tRaw[0];
+  const end = tRaw[N - 1];
+  if (
+   !Number.isFinite(start) ||
+   !Number.isFinite(end) ||
+   !Number.isFinite(step) ||
+   step <= 0 ||
+   end < start
+  ) {
+    throw new Error('Invalid or non-finite timestamp range/step in normalise');
+  }
+  const MAX_NORM_SAMPLES = 200_000;
+  let tt = start;
+  while (tt <= end + 1e-6) {
+   if (t.length >= MAX_NORM_SAMPLES) {
+    throw new Error(`Normalisation exceeded max sample limit (${MAX_NORM_SAMPLES})`);
+   }
+   t.push(tt);
+   const next = tt + step;
+   if (!(next > tt)) {
+    throw new Error('Normalisation time step stopped advancing');
+   }
+  tt = next;
+}
   const n = t.length;
   const frameIndex: number[] = [];
   {
