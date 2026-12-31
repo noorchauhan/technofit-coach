@@ -50,7 +50,7 @@ export default function LabelPage() {
         bitmap.close();
         ts.push(tMs);
         if (ts.length % 60 === 0) setStatus(`Reading frame timestamps… ${ts.length}`);
-      }, { maxLongSide: 320 });
+      }, { maxLongSide: 320, onRestart: () => void (ts.length = 0) });
       setSize({ w: info.width * 4, h: info.height * 4 });
       ts.sort((a, b) => a - b);
       setTimes(ts);

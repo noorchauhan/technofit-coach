@@ -13,7 +13,7 @@ import {
   type Pt,
 } from '@stridewise/biomech';
 import { captureStills, decodeVideo, type DecodeInfo } from '../video/decoder';
-import { createPoseEngine, MODEL_URL, type RawLandmark } from './pose';
+import { createPoseEngine, MODEL_URL, PoseError, type RawLandmark } from './pose';
 import { clearStage, drawSkeleton, nearSideOf, smoothAt } from '../lib/draw';
 
 export type Progress = {
@@ -56,6 +56,9 @@ export type RunOutput = {
   decode?: DecodeInfo;
   poseMode?: string;
 };
+
+/** The live preview is small on screen; full-size copies fill a phone's memory. */
+const PREVIEW_LONG_SIDE = 640;
 
 function bbox(p: RawLandmark[]) {
   let x0 = 1,
@@ -108,23 +111,37 @@ export async function runAnalysis(inp: RunInput): Promise<RunOutput> {
   // ---------- video path ----------
   const file = inp.source.file;
   progress({ phase: 'loading-model', message: 'Loading the pose model' });
-  const engine = await createPoseEngine(inp.model === 'lite' ? MODEL_URL.lite : MODEL_URL.full);
+  const modelUrl = inp.model === 'lite' ? MODEL_URL.lite : MODEL_URL.full;
+  const cancelled = () => new DOMException('Analysis cancelled', 'AbortError');
+  let engine = await createPoseEngine(modelUrl);
   const frames: Frame[] = [];
   let width = 0,
     height = 0,
     multiFrames = 0;
   let prev: { cx: number; cy: number } | null = null;
   let info: DecodeInfo | undefined;
-  const started = performance.now();
-  try {
+  let started = performance.now();
+  // A second pass over the video must not add to the first: doubled frames would change the frame rate and every number.
+  const forget = () => {
+    frames.length = 0;
+    multiFrames = 0;
+    prev = null;
+    info = undefined;
+    started = performance.now();
     progress({ phase: 'decoding', message: 'Finding joints in each frame' });
-    info = await decodeVideo(
+  };
+  const readVideo = () =>
+    decodeVideo(
       file,
       async ({ bitmap, tMs, index }) => {
         width = bitmap.width;
         height = bitmap.height;
         // keep a copy for the live preview only every few frames (cheap)
-        const preview = inp.onLive && index % 3 === 0 ? await createImageBitmap(bitmap) : null;
+        const shrink = Math.min(1, PREVIEW_LONG_SIDE / Math.max(width, height));
+        const preview =
+          inp.onLive && index % 3 === 0
+            ? await createImageBitmap(bitmap, { resizeWidth: Math.round(width * shrink), resizeHeight: Math.round(height * shrink) }).catch(() => null)
+            : null;
         const out = await engine.detect(bitmap, tMs, index);
         const { pose, extra } = pickRunner(out.poses, prev);
         if (extra) multiFrames++;
@@ -151,6 +168,10 @@ export async function runAnalysis(inp: RunInput): Promise<RunOutput> {
       {
         signal: inp.signal,
         maxDurationS: inp.maxDurationS,
+        onRestart: () => {
+          engine.restart();
+          forget();
+        },
         onInfo: (i) => {
           info = i;
           width = i.width;
@@ -158,10 +179,23 @@ export async function runAnalysis(inp: RunInput): Promise<RunOutput> {
         },
       },
     );
+  try {
+    forget();
+    try {
+      info = await readVideo();
+    } catch (e) {
+      if (!(e instanceof PoseError) || inp.signal?.aborted) throw e;
+      // The graphics chip gave up part-way (seen on phones). The processor is slower but steady: one more try with it.
+      console.warn('The pose model failed on', engine.delegate, '- starting again on the processor:', e);
+      engine.close();
+      engine = await createPoseEngine(modelUrl, true);
+      forget();
+      info = await readVideo();
+    }
   } finally {
     engine.close();
   }
-  if (inp.signal?.aborted) throw new DOMException('Analysis cancelled', 'AbortError');
+  if (inp.signal?.aborted) throw cancelled();
   frames.sort((a, b) => a.tMs - b.tMs);
 
   progress({ phase: 'measuring', message: 'Working out foot strikes and angles', frame: frames.length, total: frames.length });
@@ -178,10 +212,11 @@ export async function runAnalysis(inp: RunInput): Promise<RunOutput> {
   let stillsFromVideo = false;
   if (result.keyframes.length) {
     try {
-      const shots = await captureStills(file, result.keyframes.map((k) => k.tMs), width, height);
+      const shots = await captureStills(file, result.keyframes.map((k) => k.tMs), width, height, undefined, inp.signal);
       keyframes = result.keyframes.map((k, i) => ({ ...k, dataUrl: shots[i] }));
       stillsFromVideo = true;
     } catch (e) {
+      if (inp.signal?.aborted) throw cancelled();
       console.warn('Could not capture video stills; using skeleton stills instead', e);
       keyframes = renderSkeletonStills(result, frames, width, height, inp.view);
     }

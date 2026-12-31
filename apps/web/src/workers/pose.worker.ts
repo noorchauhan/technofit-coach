@@ -25,6 +25,7 @@ try {
 
 let landmarker: PoseLandmarker | null = null;
 let lastTs = -1;
+let base = 0;
 
 async function create(model: string, delegate: 'GPU' | 'CPU') {
   const fileset = await FilesetResolver.forVisionTasks(new URL('/mediapipe/wasm', self.location.origin).href);
@@ -45,18 +46,20 @@ self.onmessage = async (e: MessageEvent) => {
       const model = new URL(msg.model ?? '/models/pose_landmarker_full.task', self.location.origin).href;
       let delegate: 'GPU' | 'CPU' = 'GPU';
       try {
+        if (msg.cpuOnly) throw new Error('Graphics chip not wanted');
         landmarker = await create(model, 'GPU');
       } catch {
         delegate = 'CPU';
         landmarker = await create(model, 'CPU');
       }
       lastTs = -1;
+      base = 0;
       self.postMessage({ type: 'ready', delegate });
     } else if (msg.type === 'frame') {
       const { bitmap, tMs, index } = msg as { bitmap: ImageBitmap; tMs: number; index: number };
       if (!landmarker) throw new Error('Pose model not ready');
       // MediaPipe needs strictly increasing integer timestamps
-      const ts = Math.max(lastTs + 1, Math.round(tMs));
+      const ts = Math.max(lastTs + 1, base + Math.round(tMs));
       lastTs = ts;
       const res = landmarker.detectForVideo(bitmap, ts);
       const w = bitmap.width,
@@ -64,8 +67,9 @@ self.onmessage = async (e: MessageEvent) => {
       bitmap.close();
       const poses = res.landmarks.map((lm) => lm.map((p) => ({ x: p.x, y: p.y, visibility: p.visibility ?? 0 })));
       self.postMessage({ type: 'pose', index, tMs, w, h, poses });
-    } else if (msg.type === 'reset') {
-      lastTs = -1;
+    } else if (msg.type === 'restart') {
+      // the video starts again: keep the clock moving forward, with the real gaps between frames
+      base = lastTs + 1000;
     } else if (msg.type === 'close') {
       landmarker?.close();
       landmarker = null;

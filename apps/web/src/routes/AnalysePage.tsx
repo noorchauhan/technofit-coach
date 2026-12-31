@@ -68,6 +68,16 @@ export default function AnalysePage() {
   }, [athletes.data, athleteId]);
   useEffect(() => () => abortRef.current?.abort(), []);
 
+  // The page is long on a phone. When a run starts, or ends without a report, bring that part to the top:
+  // a message below the fold looks like an app that is stuck.
+  const outcome = useRef<HTMLDivElement>(null);
+  const ended = stage === 'blocked' || stage === 'save-error' || (stage === 'setup' && !!runError);
+  useEffect(() => {
+    if (stage !== 'running' && !ended) return;
+    window.scrollTo({ top: 0 });
+    if (ended) outcome.current?.focus({ preventScroll: true });
+  }, [stage, ended]);
+
   const athlete = useMemo(() => athletes.data?.find((a) => a.id === athleteId), [athletes.data, athleteId]);
 
   const pickFile = (f: File | undefined | null) => {
@@ -213,7 +223,8 @@ export default function AnalysePage() {
         <h1 className="page-title">New analysis</h1>
         <div className="split">
           <div className="stack">
-            {(busy || stage === 'blocked' || stage === 'save-error') && (
+            {/* only while work is going on: left up after a refusal it reads “Almost there” for ever */}
+            {busy && (
               <ProgressPanel
                 progress={progress}
                 live={live}
@@ -221,7 +232,7 @@ export default function AnalysePage() {
                 onCancel={stage === 'running' ? () => abortRef.current?.abort() : undefined}
                 withUpload={keepVideo && source?.kind === 'video'}
                 after={
-                  (stage === 'saving' || stage === 'save-error'
+                  (stage === 'saving'
                     ? { stage: 'saving' }
                     : stage === 'uploading'
                       ? { stage: 'uploading', pct: uploadPct }
@@ -231,39 +242,43 @@ export default function AnalysePage() {
                 }
               />
             )}
-            {stage === 'blocked' && output && (
-              <Notice kind="error">
-                <div className="stack-2">
-                  <strong>This video can’t be measured.</strong>
-                  <span>{output.result.blocked}</span>
-                  <div className="row">
-                    <button type="button" className="btn btn-primary" onClick={reset}>
-                      Try another video
-                    </button>
-                  </div>
-                </div>
-              </Notice>
-            )}
-            {stage === 'save-error' && output && (
-              <Notice kind="error">
-                <div className="stack-2">
-                  <strong>The analysis finished but didn’t save.</strong>
-                  <span>{runError}</span>
-                  <div className="row">
-                    <button type="button" className="btn btn-primary" onClick={() => save(output, speed ? Number(speed) : null)}>
-                      Try saving again
-                    </button>
-                    <button type="button" className="btn btn-quiet" onClick={reset}>
-                      Start over
-                    </button>
-                  </div>
-                </div>
-              </Notice>
+            {ended && (
+              <div ref={outcome} tabIndex={-1} className="stack">
+                {stage === 'setup' && runError && <Notice kind="error">{runError}</Notice>}
+                {stage === 'blocked' && output && (
+                  <Notice kind="error">
+                    <div className="stack-2">
+                      <strong>This video can’t be measured.</strong>
+                      <span>{output.result.blocked}</span>
+                      <div className="row">
+                        <button type="button" className="btn btn-primary" onClick={reset}>
+                          Try another video
+                        </button>
+                      </div>
+                    </div>
+                  </Notice>
+                )}
+                {stage === 'save-error' && output && (
+                  <Notice kind="error">
+                    <div className="stack-2">
+                      <strong>The analysis finished but didn’t save.</strong>
+                      <span>{runError}</span>
+                      <div className="row">
+                        <button type="button" className="btn btn-primary" onClick={() => save(output, speed ? Number(speed) : null)}>
+                          Try saving again
+                        </button>
+                        <button type="button" className="btn btn-quiet" onClick={reset}>
+                          Start over
+                        </button>
+                      </div>
+                    </div>
+                  </Notice>
+                )}
+              </div>
             )}
 
             {stage === 'setup' && (
               <>
-                {runError && <Notice kind="error">{runError}</Notice>}
                 <section className="card card-gap" aria-labelledby="run-h">
                   <h2 id="run-h" className="label">
                     1 · Who and how

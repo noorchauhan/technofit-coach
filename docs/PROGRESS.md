@@ -172,3 +172,9 @@
 
 - Built as designed in `docs/PLANS_DESIGN.md`: 20 API tests (`apps/api/test/plans.test.ts`, including the migration) and an end-to-end test (`e2e/plans.spec.ts`). Admin › Plans is in the layout sweep.
 - Checks: 239 unit tests and 19 end-to-end tests pass; typecheck and lint are clean.
+
+## Stuck runs on phones (2026-12-31)
+
+- Fixed the runs that never reached a result on phones; reasons in `docs/DECISIONS.md`, "Runs that got stuck on phones".
+- New opt-in browser test `e2e/phone-stalls.spec.ts` breaks the decoder, pose worker and frame callbacks the way phones do, and checks that a report still opens with the right cadence. The version live until now (f845230) fails two of its cases: a decoder that never finishes, and a refused video.
+- Checks: 245 unit tests, typecheck and lint pass. Tested in desktop Chrome at phone size, not yet on a real phone.

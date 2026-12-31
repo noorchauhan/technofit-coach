@@ -6,6 +6,8 @@
  * Frames are downscaled so the long side is <= maxLongSide and rotated to display orientation.
  */
 
+import { withLimit, watchQuiet } from './watchdog';
+
 export type DecodedFrame = { bitmap: ImageBitmap; tMs: number; index: number };
 export type DecodeInfo = {
   method: 'webcodecs' | 'video-element';
@@ -24,9 +26,23 @@ export type DecodeOptions = {
   forceFallback?: boolean;
   /** analyse at most this many seconds from the start (default 20; the protocol asks for 8 to 15) */
   maxDurationS?: number;
+  /** decoding starts again from the first frame with the fallback: forget every frame received so far */
+  onRestart?: () => void | Promise<void>;
 };
 
 export const DEFAULT_MAX_DURATION_S = 20;
+
+/** No decoder activity at all for this long means it has stopped. Slow pose work does not count (it has its own limit). */
+const DECODER_QUIET_MS = 10_000;
+/** A decoder that stops at the very end has already given us the run: keep it when this share of the frames arrived. */
+const ENOUGH_FRAMES = 0.95;
+
+/** An error from the caller's onFrame (the pose model, not the video): another decoder would not help. */
+class FrameHandlerError extends Error {
+  constructor(readonly original: unknown) {
+    super('The frame handler failed');
+  }
+}
 
 const abortErr = () => new DOMException('Analysis cancelled', 'AbortError');
 
@@ -73,8 +89,10 @@ export async function decodeVideo(file: Blob, onFrame: (f: DecodedFrame) => Prom
     try {
       return await decodeWebCodecs(file, onFrame, maxLong, opts);
     } catch (e) {
+      if (e instanceof FrameHandlerError) throw e.original;
       if ((e as Error).name === 'AbortError') throw e;
       console.warn('WebCodecs path failed, using the video element fallback:', e);
+      await opts.onRestart?.();
     }
   }
   return decodeVideoElement(file, onFrame, maxLong, opts);
@@ -82,14 +100,44 @@ export async function decodeVideo(file: Blob, onFrame: (f: DecodedFrame) => Prom
 
 // ---------------- WebCodecs + mp4box ----------------
 
-type Mp4Sample = { cts: number; duration: number; timescale: number; is_sync: boolean; data?: Uint8Array };
+type Mp4Sample = { cts: number; duration: number; timescale: number; is_sync: boolean; offset: number; size: number; data?: Uint8Array };
+
+/**
+ * The parts of the file mp4box needs. For an ordinary phone recording that is the index only (ftyp + moov, a few
+ * hundred KB): holding a whole 4K clip in memory, twice, can crash a phone's browser tab. Sample offsets in the
+ * index count from the start of the file, so frames are read from it one at a time. Fragmented files keep their
+ * index in many pieces and are read whole.
+ */
+async function readIndex(file: Blob): Promise<{ buffer: ArrayBuffer; whole: boolean }> {
+  const parts: Blob[] = [];
+  let pos = 0;
+  let moov = false;
+  let fragmented = false;
+  while (pos + 8 <= file.size) {
+    const head = new DataView(await file.slice(pos, pos + 16).arrayBuffer());
+    let size = head.getUint32(0);
+    const type = String.fromCharCode(head.getUint8(4), head.getUint8(5), head.getUint8(6), head.getUint8(7));
+    if (size === 1 && head.byteLength >= 16) size = head.getUint32(8) * 2 ** 32 + head.getUint32(12);
+    else if (size === 0) size = file.size - pos; // runs to the end of the file
+    if (size < 8) break;
+    if (type === 'ftyp' || type === 'moov') parts.push(file.slice(pos, pos + size));
+    if (type === 'moov') moov = true;
+    if (type === 'moof') {
+      fragmented = true;
+      break;
+    }
+    pos += size;
+  }
+  if (moov && !fragmented) return { buffer: await new Blob(parts).arrayBuffer(), whole: false };
+  return { buffer: await file.arrayBuffer(), whole: true };
+}
 
 async function decodeWebCodecs(file: Blob, onFrame: (f: DecodedFrame) => Promise<void>, maxLong: number, opts: DecodeOptions): Promise<DecodeInfo> {
   const MP4Box = await import('mp4box');
-  const buf = await file.arrayBuffer();
+  const index = await readIndex(file);
   if (opts.signal?.aborted) throw abortErr();
   const mp4 = MP4Box.createFile();
-  const samples: Mp4Sample[] = [];
+  let samples: Mp4Sample[] = [];
   let track: any = null;
   let description: Uint8Array | undefined;
   await new Promise<void>((resolve, reject) => {
@@ -110,6 +158,11 @@ async function decodeWebCodecs(file: Blob, onFrame: (f: DecodedFrame) => Promise
           break;
         }
       }
+      if (!index.whole) {
+        samples = (mp4 as any).getTrackSamplesInfo(track.id) as Mp4Sample[];
+        resolve();
+        return;
+      }
       mp4.setExtractionOptions(track.id, null, { nbSamples: Infinity });
       mp4.start();
     };
@@ -117,7 +170,7 @@ async function decodeWebCodecs(file: Blob, onFrame: (f: DecodedFrame) => Promise
       for (const x of s) samples.push(x);
       if (track && samples.length >= track.nb_samples) resolve();
     };
-    const b = MP4Box.MP4BoxBuffer.fromArrayBuffer(buf, 0);
+    const b = MP4Box.MP4BoxBuffer.fromArrayBuffer(index.buffer, 0);
     mp4.appendBuffer(b);
     mp4.flush();
     // some files deliver fewer samples than nb_samples; resolve once parsing is done
@@ -129,7 +182,7 @@ async function decodeWebCodecs(file: Blob, onFrame: (f: DecodedFrame) => Promise
   const codedH = track.video?.height ?? track.track_height;
   const rotation = rotationFromMatrix(track.matrix);
   const config: VideoDecoderConfig = { codec: track.codec.startsWith('vp08') ? 'vp8' : track.codec, codedWidth: codedW, codedHeight: codedH, ...(description ? { description } : {}) };
-  const support = await VideoDecoder.isConfigSupported(config);
+  const support = await withLimit(VideoDecoder.isConfigSupported(config), DECODER_QUIET_MS, 'the video decoder', opts.signal);
   if (!support.supported) throw new Error(`This browser can’t decode ${track.codec}`);
 
   const { width, height } = outSize(codedW, codedH, rotation, maxLong);
@@ -150,145 +203,165 @@ async function decodeWebCodecs(file: Blob, onFrame: (f: DecodedFrame) => Promise
   };
   opts.onInfo?.(info);
 
-  const MAX_PENDING = 2;
-const STALL_TIMEOUT_MS = 8_000;
-
-const withTimeout = async <T>(promise: Promise<T>, ms: number, label: string): Promise<T> => {
-  let timerId: ReturnType<typeof setTimeout> | undefined;
-  try {
-    return await Promise.race([
-      promise,
-      new Promise<T>((_, reject) => {
-        timerId = setTimeout(() => reject(new Error(`${label} timed out after ${ms}ms`)), ms);
-      }),
-    ]);
-  } finally {
-    if (timerId !== undefined) clearTimeout(timerId);
-  }
-};
-  let index = 0;
+  let count = 0;
   let chain: Promise<void> = Promise.resolve();
   let pending = 0;
   let failure: unknown = null;
+  let stalled = false;
+  const stopped = () => !!failure || stalled || !!opts.signal?.aborted;
+
+  // Quiet = nothing decoded, fed or processed. While frames are with the pose model the decoder is not to blame.
+  let wake: () => void = () => {};
+  const stall = new Promise<void>((resolve) => (wake = resolve));
+  const dog = watchQuiet(
+    DECODER_QUIET_MS,
+    () => {
+      stalled = true;
+      wake();
+    },
+    () => pending > 0,
+  );
+  opts.signal?.addEventListener('abort', wake, { once: true });
+
   const decoder = new VideoDecoder({
     output: (frame) => {
+      dog.touch();
       const tMs = (frame.timestamp / 1e6 - t0) * 1000;
       // Frames past the length cap are dropped before they count as in flight: counting them first
       // left `pending` stuck above the back-pressure limit and the feed loop waited forever.
-      if (tMs > maxS * 1000 + 1) {
+      if (stopped() || tMs > maxS * 1000 + 1) {
         frame.close();
         return;
       }
       pending++;
-      const i = index++;
+      const i = count++;
+      // Copy and release the decoder's frame straight away. Phones have only a few hardware frame buffers;
+      // holding them while the pose model works can stop the decoder for good.
+      const copy = withLimit(
+        toBitmap(frame as unknown as CanvasImageSource, frame.displayWidth, frame.displayHeight, rotation, width, height),
+        DECODER_QUIET_MS,
+        'a video frame',
+      ).finally(() => frame.close());
+      copy.catch(() => {}); // handled below, in frame order
       chain = chain
         .then(async () => {
-          if (failure || opts.signal?.aborted) return;
-          const bitmap = await toBitmap(frame as unknown as CanvasImageSource, frame.displayWidth, frame.displayHeight, rotation, width, height);
-          frame.close();
-          await onFrame({ bitmap, tMs, index: i });
+          const bitmap = await copy;
+          if (failure || opts.signal?.aborted) {
+            bitmap.close();
+            return;
+          }
+          try {
+            await onFrame({ bitmap, tMs, index: i });
+          } catch (e) {
+            throw new FrameHandlerError(e);
+          }
         })
         .catch((e) => {
-          failure = e;
+          failure ??= e;
+          wake();
         })
         .finally(() => {
-          try {
-            frame.close();
-          } catch {
-            /* already closed */
-          }
           pending--;
         });
     },
     error: (e) => {
-      failure = e;
+      failure ??= e;
+      wake();
     },
   });
-  decoder.configure(config);
 
   try {
-  for (const s of samples) {
-    if (opts.signal?.aborted) break;
-    if (s.cts / s.timescale - t0 > maxS + 1) continue; // decode order: keep a little slack for reordered frames
-    if (failure) break;
-    const waitStart = Date.now();
-while ((decoder.decodeQueueSize > 8 || pending > MAX_PENDING) && !failure && !opts.signal?.aborted) {
-  if (Date.now() - waitStart > STALL_TIMEOUT_MS) {
-    failure = new Error('Decoder stalled waiting for frame buffer / back-pressure release');
-    break;
-  }
-  await new Promise((r) => setTimeout(r, 4));
-}
-if (failure || opts.signal?.aborted) break;
-
-try {
-  decoder.decode(
-    new EncodedVideoChunk({
-      type: s.is_sync ? 'key' : 'delta',
-      timestamp: Math.round((s.cts * 1e6) / s.timescale),
-      duration: Math.round((s.duration * 1e6) / s.timescale),
-      data: s.data!,
-    }),
-  );
-} catch (e) {
-  failure = e;
-  break;
-}
-  }
-  if (!opts.signal?.aborted && !failure) {
+    decoder.configure(config);
+    for (const s of samples) {
+      if (stopped()) break;
+      if (s.cts / s.timescale - t0 > maxS + 1) continue; // decode order: keep a little slack for reordered frames
+      while ((decoder.decodeQueueSize > 4 || pending > 3) && !stopped()) await new Promise((r) => setTimeout(r, 4));
+      if (stopped()) break;
+      const data = s.data ?? (await withLimit(file.slice(s.offset, s.offset + s.size).arrayBuffer(), DECODER_QUIET_MS, 'the video file', opts.signal));
+      if (stopped()) break;
+      decoder.decode(
+        new EncodedVideoChunk({
+          type: s.is_sync ? 'key' : 'delta',
+          timestamp: Math.round((s.cts * 1e6) / s.timescale),
+          duration: Math.round((s.duration * 1e6) / s.timescale),
+          data,
+        }),
+      );
+      dog.touch();
+    }
+    // Some phones never finish flush(), so the watchdog can end the wait.
+    if (!stopped()) await Promise.race([decoder.flush(), stall]);
+  } catch (e) {
+    if (!stalled) failure ??= e;
+  } finally {
+    dog.stop();
+    opts.signal?.removeEventListener('abort', wake);
     try {
-      await withTimeout(decoder.flush(), STALL_TIMEOUT_MS, 'VideoDecoder.flush()');
-    } catch (e) {
-      failure = e;
+      if (decoder.state !== 'closed') decoder.close();
+    } catch {
+      /* already closed */
     }
   }
-
-  await chain;
-} finally {
-  try {
-    if (decoder.state !== 'closed') {
-      decoder.close();
-    }
-  } catch {
-    /* already closed */
-  }
-}
+  if (opts.signal?.aborted) throw abortErr();
+  await chain; // each frame has its own limit, here and in the pose engine
   if (opts.signal?.aborted) throw abortErr();
   if (failure) throw failure;
-  if (index === 0) throw new Error('No frames decoded');
+  if (count === 0) throw new Error('No frames decoded');
+  if (stalled) {
+    if (count < sorted.length * ENOUGH_FRAMES) throw new Error(`The decoder stopped after ${count} of ${sorted.length} frames`);
+    console.warn(`The decoder did not finish cleanly; using the ${count} of ${sorted.length} frames it gave`);
+  }
   return info;
 }
 
 // ---------------- <video> element fallback ----------------
 
 function once(el: HTMLElement, ev: string, timeoutMs = 8000, signal?: AbortSignal) {
-  if (signal?.aborted) return Promise.reject(abortErr());
-  return new Promise<void>((resolve, reject) => {
-    let settled = false;
-    const onEvent = () => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(t);
-      signal?.removeEventListener('abort', onAbort);
-      resolve();
-    };
-    const onAbort = () => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(t);
-      el.removeEventListener(ev, onEvent);
-      reject(abortErr());
-    };
-    const t = setTimeout(() => {
-      if (settled) return;
-      settled = true;
-      signal?.removeEventListener('abort', onAbort);
-      el.removeEventListener(ev, onEvent);
-      reject(new Error(`Timed out waiting for ${ev}`));
-    }, timeoutMs);
-    el.addEventListener(ev, onEvent, { once: true });
-    signal?.addEventListener('abort', onAbort, { once: true });
+  let off = () => {};
+  const fired = new Promise<void>((resolve) => {
+    const on = () => resolve();
+    el.addEventListener(ev, on, { once: true });
+    off = () => el.removeEventListener(ev, on);
   });
+  return withLimit(fired, timeoutMs, ev, signal).finally(off);
+}
+
+/** Load a file into a hidden video element. iPhones may not load any picture until play() is called. */
+async function openVideo(url: string, signal?: AbortSignal): Promise<HTMLVideoElement> {
+  const video = document.createElement('video');
+  video.muted = true;
+  video.playsInline = true;
+  video.preload = 'auto';
+  const loaded = once(video, 'loadeddata', 20_000, signal);
+  const nudge = setTimeout(() => {
+    video.play().then(
+      () => video.pause(),
+      () => {},
+    );
+  }, 2500);
+  video.src = url;
+  video.load();
+  try {
+    await loaded;
+    return video;
+  } catch (e) {
+    closeVideo(video);
+    throw e;
+  } finally {
+    clearTimeout(nudge);
+  }
+}
+
+function closeVideo(video: HTMLVideoElement) {
+  video.pause();
+  video.removeAttribute('src');
+  video.load();
+}
+
+async function seek(video: HTMLVideoElement, t: number, signal?: AbortSignal) {
+  const seeked = once(video, 'seeked', 8000, signal);
+  video.currentTime = t;
+  await seeked;
 }
 
 async function measureFps(video: HTMLVideoElement, signal?: AbortSignal): Promise<number | null> {
@@ -332,82 +405,85 @@ async function measureFps(video: HTMLVideoElement, signal?: AbortSignal): Promis
 
 async function decodeVideoElement(file: Blob, onFrame: (f: DecodedFrame) => Promise<void>, maxLong: number, opts: DecodeOptions): Promise<DecodeInfo> {
   const url = URL.createObjectURL(file);
-  const video = document.createElement('video');
-  video.muted = true;
-  video.playsInline = true;
-  video.preload = 'auto';
-  video.src = url;
+  let video: HTMLVideoElement | null = null;
   try {
-    await once(video, 'loadeddata', 15000, opts.signal);
-    const fps = (await measureFps(video, opts.signal)) ?? 30;
-    video.currentTime = 0;
-    await once(video, 'seeked', 8000, opts.signal).catch(() => undefined);
-    const { width, height } = outSize(video.videoWidth, video.videoHeight, 0, maxLong);
-    const durS = Math.min(video.duration, opts.maxDurationS ?? DEFAULT_MAX_DURATION_S);
-    const durationMs = durS * 1000;
+    video = await openVideo(url, opts.signal);
+    const v = video;
+    const fps = (await measureFps(v, opts.signal)) ?? 30;
+    if (opts.signal?.aborted) throw abortErr();
+    const { width, height } = outSize(v.videoWidth, v.videoHeight, 0, maxLong);
+    const maxS = opts.maxDurationS ?? DEFAULT_MAX_DURATION_S;
+    const durS = Number.isFinite(v.duration) ? Math.min(v.duration, maxS) : maxS;
     const total = Math.floor(durS * fps + 0.5);
-    const info: DecodeInfo = { method: 'video-element', width, height, durationMs, frameCount: total, nominalFps: fps, rotation: 0, codec: 'browser' };
+    const info: DecodeInfo = { method: 'video-element', width, height, durationMs: durS * 1000, frameCount: total, nominalFps: fps, rotation: 0, codec: 'browser' };
     opts.onInfo?.(info);
-    const hasRvfc = 'requestVideoFrameCallback' in video;
+    // The true frame time comes from requestVideoFrameCallback. Some phones never call it for a hidden video:
+    // after a few misses in a row stop asking, or a second is lost on every frame.
+    let misses = 'requestVideoFrameCallback' in v ? 0 : Infinity;
+    let failedSeeks = 0;
     let lastT = -1;
     for (let k = 0; k < total; k++) {
       if (opts.signal?.aborted) throw abortErr();
       const target = (k + 0.5) / fps; // aim mid-frame so rounding lands on frame k
-      if (target >= video.duration) break;
-      const presented = hasRvfc
-  ? new Promise<number>((resolve) => {
-      let done = false;
-      const finish = (t: number) => {
-        if (done) return;
-        done = true;
-        clearTimeout(timer);
-        resolve(t);
-      };
-      const timer = setTimeout(() => finish(target), 80);
-      video.requestVideoFrameCallback((_n, meta) => finish(meta.mediaTime));
-    })
-  : null;
-video.currentTime = target;
-await once(video, 'seeked', 8000, opts.signal);
-      const mediaT = presented ? await presented : target;
+      if (target >= v.duration) break;
+      let handle = 0;
+      const presented =
+        misses < 3
+          ? new Promise<number>((resolve) => {
+              handle = v.requestVideoFrameCallback((_n, meta) => resolve(meta.mediaTime));
+            })
+          : null;
+      try {
+        await seek(v, target, opts.signal);
+        failedSeeks = 0;
+      } catch (e) {
+        if (handle) v.cancelVideoFrameCallback(handle);
+        if ((e as Error).name === 'AbortError' || ++failedSeeks >= 2) throw e;
+        continue; // one frame lost; the engine fills short gaps
+      }
+      let mediaT = k / fps; // when frame k starts, the same thing mediaTime reports
+      if (presented) {
+        const got = await Promise.race([presented, new Promise<null>((r) => setTimeout(() => r(null), 1000))]);
+        if (got === null) {
+          misses++;
+          v.cancelVideoFrameCallback(handle);
+        } else {
+          misses = 0;
+          mediaT = got;
+        }
+      }
       const tMs = mediaT * 1000;
       if (tMs <= lastT) continue; // same frame presented twice
       lastT = tMs;
-      const bitmap = await toBitmap(video, video.videoWidth, video.videoHeight, 0, width, height);
+      const bitmap = await withLimit(toBitmap(v, v.videoWidth, v.videoHeight, 0, width, height), DECODER_QUIET_MS, 'a video frame', opts.signal);
       await onFrame({ bitmap, tMs, index: k });
     }
+    if (lastT < 0) throw new Error('No frames decoded');
     return info;
   } finally {
-    video.removeAttribute('src');
-    video.load();
+    if (video) closeVideo(video);
     URL.revokeObjectURL(url);
   }
 }
 
 /** Capture still JPEGs at given times (ms from the first frame), sized to match the analysed frames. */
-export async function captureStills(file: Blob, timesMs: number[], width: number, height: number, quality = 0.82): Promise<string[]> {
+export async function captureStills(file: Blob, timesMs: number[], width: number, height: number, quality = 0.82, signal?: AbortSignal): Promise<string[]> {
   const url = URL.createObjectURL(file);
-  const video = document.createElement('video');
-  video.muted = true;
-  video.playsInline = true;
-  video.preload = 'auto';
-  video.src = url;
   const out: string[] = [];
+  let video: HTMLVideoElement | null = null;
   try {
-    await once(video, 'loadeddata', 15000);
+    video = await openVideo(url, signal);
     const c = document.createElement('canvas');
     c.width = width;
     c.height = height;
     const ctx = c.getContext('2d')!;
     for (const t of timesMs) {
-      video.currentTime = Math.max(0, t / 1000 + 0.0005);
-      await once(video, 'seeked');
+      await seek(video, Math.max(0, t / 1000 + 0.0005), signal);
       ctx.drawImage(video, 0, 0, width, height);
       out.push(c.toDataURL('image/jpeg', quality));
     }
   } finally {
-    video.removeAttribute('src');
-    video.load();
+    if (video) closeVideo(video);
     URL.revokeObjectURL(url);
   }
   return out;

@@ -331,3 +331,14 @@ The design is in `docs/PLANS_DESIGN.md`, and the owner accepted all its proposal
   - The per-coach setting is retired.
   - The audit log gains a `detail` column, so Activity can say "Free → Premium".
 - **Screens:** Admin › Plans; the plan chip, AI count, filters and "Change plan" panel in Coaches; the plan choice when creating a coach; "Your plan" on Account; the notes card shows tries left and the out-of-tries message.
+
+## Runs that got stuck on phones (2026-12-31)
+
+- **A refused video looked like a stuck one.** When the engine refuses a clip (runner out of view, too few strides, walking), the progress panel stayed up at 99% "Building the report · Almost there", with the real message below the fold on a phone. The panel now shows only while work is going on; a refusal, a failed run and a failed save each replace it and are scrolled into view.
+- **Waiting has a limit that a slow phone does not trip** (`video/watchdog.ts`). The decoder is given up on after 10 s with nothing decoded, fed or processed. Time the pose model is working, and time the page is frozen in the background, does not count. This replaces the fixed 8 s limits of 262b137, which made slow phones start again.
+- **A decoder that never finishes `flush()`** is accepted if at least 95% of the frames arrived; otherwise the video-element fallback reads the clip from the start.
+- **A second pass starts clean.** Frames from the first pass are dropped, so no frame is counted twice. The pose worker's clock keeps moving forward.
+- **The pose model stops answering:** the run starts again once on the processor instead of the graphics chip. Same model, so the numbers mean the same.
+- **Memory.** Only the index of an MP4/MOV is loaded and frames are read from the file one at a time (fragmented files are still read whole). Decoder frames are copied and released at once. The live preview is at most 640 px.
+- **Frame times in the fallback.** If the browser does not report a frame's time, the frame's start (`k / fps`) is used, as `mediaTime` would give, not its middle. `ENGINE_VERSION` stays 1.4.0: nothing in `packages/biomech` changed how it calculates.
+- **Saving** gives up after 90 s and offers "Try saving again"; a kept-video upload that stops moving for 60 s no longer holds back the report.

@@ -4,6 +4,7 @@
 import { z } from 'zod';
 import * as S from '@stridewise/shared';
 import type { PlanId } from '@stridewise/shared';
+import { watchQuiet, withLimit } from '../video/watchdog';
 
 export class ApiError extends Error {
   constructor(
@@ -118,7 +119,14 @@ export const api = {
   athleteAnalyses: (id: string) => request(`/api/athletes/${encodeURIComponent(id)}/analyses`, z.array(S.analysisSummary)),
 
   // analyses
-  createAnalysis: (b: S.CreateAnalysisBody) => request('/api/analyses', S.analysisDetail, { method: 'POST', body: b }),
+  /** A phone that changes network mid-save can leave the request open for ever: give up so the coach can try again. */
+  createAnalysis: (b: S.CreateAnalysisBody) => {
+    const ctrl = new AbortController();
+    return withLimit(request('/api/analyses', S.analysisDetail, { method: 'POST', body: b, signal: ctrl.signal }), 90_000, 'the server').catch((e) => {
+      ctrl.abort();
+      throw e instanceof ApiError ? e : new ApiError(0, 'The server took too long to answer. Check your connection and try again.');
+    });
+  },
   analysis: (id: string) => request(`/api/analyses/${encodeURIComponent(id)}`, S.analysisDetail),
   deleteAnalysis: (id: string) => request(`/api/analyses/${encodeURIComponent(id)}`, null, { method: 'DELETE' }),
   keypoints: (url: string) => request(url, S.keypointsFile),
@@ -135,9 +143,20 @@ export const api = {
       xhr.open('POST', `/api/analyses/${encodeURIComponent(id)}/video`);
       xhr.withCredentials = true;
       xhr.setRequestHeader('Content-Type', file.type || 'video/mp4');
-      xhr.upload.onprogress = (e) => e.lengthComputable && onProgress?.(Math.round((e.loaded / e.total) * 100));
-      const fail = (status: number) => reject(new ApiError(status, 'The video could not be saved. The report is saved without it.'));
-      xhr.onload = () => (xhr.status >= 200 && xhr.status < 300 ? resolve() : fail(xhr.status));
+      const fail = (status: number) => {
+        dog.stop();
+        reject(new ApiError(status, 'The video could not be saved. The report is saved without it.'));
+      };
+      // an upload that stops moving must not keep the finished report from opening
+      const dog = watchQuiet(60_000, () => {
+        xhr.abort();
+        fail(0);
+      });
+      xhr.upload.onprogress = (e) => {
+        dog.touch();
+        if (e.lengthComputable) onProgress?.(Math.round((e.loaded / e.total) * 100));
+      };
+      xhr.onload = () => (dog.stop(), xhr.status >= 200 && xhr.status < 300 ? resolve() : fail(xhr.status));
       xhr.onerror = () => fail(0);
       xhr.send(file);
     });
