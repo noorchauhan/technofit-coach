@@ -44,7 +44,7 @@ shareRoute.get('/:token', async (c) => {
     await deps.db
       .select()
       .from(analyses)
-      .where(and(eq(analyses.athleteId, a.athleteId), eq(analyses.view, a.view), lt(analyses.createdAt, a.createdAt)))
+      .where(and(eq(analyses.athleteId, a.athleteId), eq(analyses.view, a.view), eq(analyses.event, a.event), lt(analyses.createdAt, a.createdAt)))
       .orderBy(desc(analyses.createdAt))
       .limit(1)
   )[0];
@@ -59,8 +59,8 @@ shareRoute.get('/:token', async (c) => {
       .map((x) => ({ key: x.k, label: METRIC_INFO[x.k]?.name ?? metricName(x.k), from: x.then!.value, to: x.now!.value, unit: METRIC_INFO[x.k]?.unitLabel ?? '' }));
     const st = athleteStatus(
       [
-        { id: a.id, view: a.view, createdAt: a.createdAt, metrics: d.metrics, priorities: d.priorities },
-        { id: prev.id, view: prev.view, createdAt: prev.createdAt, metrics: parseJson(z.array(metricResult), prev.metricsJson, 'metrics'), priorities: prevSummary.priorities },
+        { id: a.id, event: a.event, view: a.view, createdAt: a.createdAt, metrics: d.metrics, priorities: d.priorities },
+        { id: prev.id, event: prev.event, view: prev.view, createdAt: prev.createdAt, metrics: parseJson(z.array(metricResult), prev.metricsJson, 'metrics'), priorities: prevSummary.priorities },
       ],
       await listBands(deps),
     );
@@ -71,6 +71,7 @@ shareRoute.get('/:token', async (c) => {
     coachFirstName: first(coach?.name ?? ''),
     createdAt: d.createdAt,
     expiresAt: link.expiresAt,
+    event: d.event,
     view: d.view,
     focus: o ? { headline: o.headline, why: top ? firstSentence(top.why_it_matters) : '', cue: top?.cue?.replace(/^["“]|["”]$/g, '') ?? null } : null,
     drills: chooseShareDrills(d).map((x) => ({ id: x.id, title: x.title, description: x.description })),
@@ -78,7 +79,7 @@ shareRoute.get('/:token', async (c) => {
     measures: d.metrics
       .filter((m) => m.state !== 'info' && m.unit !== 'class')
       .map((m) => ({ key: m.key, label: METRIC_INFO[m.key]?.name ?? metricName(m.key), value: m.value, display: formatValue(m.key, m.value, m.label), unit: METRIC_INFO[m.key]?.unitLabel ?? '', state: m.state })),
-    keyframes: d.keyframes.map((k) => ({ label: k.label, foot: k.foot, url: k.url })),
+    keyframes: d.keyframes.map((k) => ({ label: k.label, foot: k.foot, url: k.url, frame: k.frame, tMs: k.tMs })),
   };
   c.header('cache-control', 'no-store');
   c.header('x-robots-tag', 'noindex');

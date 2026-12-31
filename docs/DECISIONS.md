@@ -342,3 +342,16 @@ The design is in `docs/PLANS_DESIGN.md`, and the owner accepted all its proposal
 - **Memory.** Only the index of an MP4/MOV is loaded and frames are read from the file one at a time (fragmented files are still read whole). Decoder frames are copied and released at once. The live preview is at most 640 px.
 - **Frame times in the fallback.** If the browser does not report a frame's time, the frame's start (`k / fps`) is used, as `mediaTime` would give, not its middle. `ENGINE_VERSION` stays 1.4.0: nothing in `packages/biomech` changed how it calculates.
 - **Saving** gives up after 90 s and offers "Try saving again"; a kept-video upload that stops moving for 60 s no longer holds back the report.
+
+## Long jump and triple jump (2026-12-31, owner request)
+
+Method, ranges and sources are in `docs/JUMPS.md`.
+
+- **One still phone, further back.** No panning: published attempts to undo it were not accurate enough.
+- **The coach always checks the moments** before a jump is measured. Published automatic tracking of long jump is too unreliable alone.
+- **Scale from two marks**, else from free fall, which is marked low confidence.
+- **Jumps have no form score.** There is no agreed way to add jump measures into one number.
+- **Same pipeline as running** for decoding, retries and saving. `analyses.event` tells them apart (migration `0003_jumps.sql`; everything older is running). Trends, status and comparisons only use the same event.
+- **No report for a person who does not cross the picture.** An early trial on real video followed an official and still produced numbers.
+- **No praise without evidence.** With no measure in range, or some out of range but uncertain, the built-in notes ask for a clearer video. This also applies to runs.
+- `ENGINE_VERSION` 1.5.0, `PROMPT_VERSION` 1.3.0. Running measures are unchanged.

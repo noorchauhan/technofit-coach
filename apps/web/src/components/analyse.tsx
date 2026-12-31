@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { QualityCheck } from '@stridewise/biomech';
+import type { AnalysisEvent } from '@stridewise/shared';
 import type { LiveFrame, Progress } from '../engine/run';
 import { clearStage, drawSkeleton, nearSideOf } from '../lib/draw';
 
@@ -20,7 +21,70 @@ const GUIDE = {
   ],
 };
 
-export function FilmingGuide({ view }: { view: 'side' | 'back' }) {
+const JUMP_GUIDE = {
+  long_jump: [
+    'Phone on a tripod, landscape, level with the take-off board and square-on to the runway.',
+    'Stand 10 to 15 m back, so the last three steps and the whole landing fit in the picture.',
+    'Do not turn or move the phone to follow the athlete.',
+    'Slow-motion mode, 120 fps or more, in HD or 4K. 60 fps is the minimum.',
+    'Put two cones a measured distance apart, in line with the run. 5 m works well.',
+    'Trim the clip to one jump, a few seconds long.',
+  ],
+  triple_jump: [
+    'Phone on a tripod, landscape, level with the middle of the jump and square-on to the runway.',
+    'Stand 18 to 25 m back, so the last two steps, all three phases and the landing fit in the picture.',
+    'Do not turn or move the phone to follow the athlete.',
+    'Slow-motion mode, 120 fps or more, in 4K if you can: the athlete is small from here.',
+    'Put two cones a measured distance apart, in line with the run. 10 m works well.',
+    'Trim the clip to one jump, a few seconds long.',
+  ],
+};
+
+function JumpGuide({ event }: { event: 'long_jump' | 'triple_jump' }) {
+  const triple = event === 'triple_jump';
+  const feet = triple ? [70, 132, 180] : [128];
+  return (
+    <section className="card card-gap" aria-labelledby="guide-h">
+      <h2 id="guide-h" className="label">
+        Filming a {triple ? 'triple jump' : 'long jump'}
+      </h2>
+      <svg viewBox="0 0 320 170" role="img" aria-label={`Top-down diagram: the phone stands ${triple ? '18 to 25' : '10 to 15'} metres to the side of the runway, pointing straight at the ${triple ? 'middle of the jump' : 'take-off board'}, with the pit in view`} className="guide-diagram">
+        <line x1="10" y1="40" x2="236" y2="40" className="g-lane" strokeWidth="2" strokeDasharray="8 6" />
+        <rect x="238" y="22" width="72" height="36" rx="3" className="g-lane" fill="none" strokeWidth="2" />
+        <text x="262" y="44" className="g-text">pit</text>
+        {feet.map((x, i) => (
+          <circle key={x} cx={x} cy="40" r={i ? 5 : 8} className="g-runner" />
+        ))}
+        <text x={feet[0] - 18} y="20" className="g-text">board</text>
+        <rect x="148" y="132" width="24" height="16" rx="3" className="g-phone" />
+        <line x1="160" y1="130" x2="160" y2="56" className="g-ink" strokeWidth="2" markerEnd="url(#arrow-j)" />
+        <line x1="152" y1="130" x2="20" y2="58" className="g-lane" strokeWidth="1" strokeDasharray="4 4" />
+        <line x1="168" y1="130" x2="304" y2="64" className="g-lane" strokeWidth="1" strokeDasharray="4 4" />
+        <text x="168" y="98" className="g-text">{triple ? '18 to 25 m' : '10 to 15 m'}</text>
+        <text x="180" y="145" className="g-text">phone on a tripod</text>
+        <defs>
+          <marker id="arrow-j" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 z" className="g-fill" />
+          </marker>
+        </defs>
+      </svg>
+      <ul className="checks" role="list" style={{ listStyle: 'none', margin: 0, padding: 0 }}>
+        {JUMP_GUIDE[event].map((t) => (
+          <li key={t} className="check">
+            <span className="dot dot-ink" aria-hidden="true" />
+            <span>{t}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+export function FilmingGuide({ view, event = 'running' }: { view: 'side' | 'back'; event?: AnalysisEvent }) {
+  return event === 'running' ? <RunGuide view={view} /> : <JumpGuide event={event} />;
+}
+
+function RunGuide({ view }: { view: 'side' | 'back' }) {
   return (
     <section className="card card-gap" aria-labelledby="guide-h">
       <h2 id="guide-h" className="label">
@@ -71,6 +135,9 @@ const CHECK_NAME: Record<string, string> = {
   camera_shake: 'Camera steady',
   stride_count: 'Strides',
   multiple_people: 'One person',
+  camera_still: 'Phone still',
+  scale: 'Distance scale',
+  contacts: 'Moments',
 };
 const STATUS_WORD = { pass: 'Passed', warn: 'Check', fail: 'Problem' } as const;
 const STATUS_DOT = { pass: 'within', warn: 'close', fail: 'outside' } as const;
@@ -113,6 +180,15 @@ const STEP_TEXT: Record<StepKey, string> = {
 };
 // share of the bar each step gets; tracking every frame is most of the work
 const WEIGHT: Record<StepKey, number> = { prepare: 4, track: 70, measure: 8, moments: 4, save: 8, upload: 6 };
+
+const JUMP_STEP_TEXT: Partial<Record<StepKey, string>> = { track: 'Following the athlete', measure: 'Finding the take-offs' };
+const JUMP_TIPS = [
+  'Run-up speed is the biggest single part of jump distance.',
+  'The athlete is small from this far back, so each frame is searched close up.',
+  'Next, you check each touch-down and take-off before anything is measured.',
+  'Two marks a known distance apart turn pixels into metres.',
+  'There is no single best split of hop, step and jump.',
+];
 
 const TIPS = [
   'Cadence counts every step, both feet, over the whole clip.',
@@ -187,6 +263,7 @@ export function ProgressPanel({
   onCancel,
   after,
   withUpload = false,
+  jump = false,
 }: {
   progress: Progress | null;
   live: LiveFrame | null;
@@ -194,7 +271,10 @@ export function ProgressPanel({
   onCancel?: () => void;
   after?: AfterStage | null;
   withUpload?: boolean;
+  jump?: boolean;
 }) {
+  const tips = jump ? JUMP_TIPS : TIPS;
+  const text = (k: StepKey) => (jump ? JUMP_STEP_TEXT[k] : undefined) ?? STEP_TEXT[k];
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const shown = useRef<ImageBitmap | null>(null);
   // leg visibility over the frames seen so far decides which side faces the camera (drawn bright)
@@ -288,17 +368,17 @@ export function ProgressPanel({
   const [tip, setTip] = useState(0);
   useEffect(() => {
     if (!running) return;
-    const id = window.setInterval(() => setTip((i) => (i + 1) % TIPS.length), 7000);
+    const id = window.setInterval(() => setTip((i) => (i + 1) % tips.length), 7000);
     return () => window.clearInterval(id);
-  }, [running]);
+  }, [running, tips.length]);
 
   const detail = (k: StepKey, state: 'done' | 'active' | 'todo') => {
     if (k === 'track' && state === 'active' && progress?.total) return `frame ${progress.frame} of ${progress.total}`;
     if (k === 'track' && state === 'done' && progress?.total) return `${progress.total} frames`;
     if (k === 'upload' && state === 'active' && after?.stage === 'uploading') return `${after.pct}%`;
     if (k === 'prepare' && state === 'active') return 'Opening the video';
-    if (k === 'measure' && state === 'active') return 'Foot strikes, angles and timing';
-    if (k === 'moments' && state === 'active') return 'Foot strike, midstance and toe-off';
+    if (k === 'measure' && state === 'active') return jump ? 'Contacts with the ground' : 'Foot strikes, angles and timing';
+    if (k === 'moments' && state === 'active') return jump ? 'Take-offs and landing' : 'Foot strike, midstance and toe-off';
     if (k === 'save' && state === 'active') return 'Saving the measurements';
     return '';
   };
@@ -314,13 +394,13 @@ export function ProgressPanel({
           : running
             ? 'Almost there'
             : '';
-  const heading = activeKey === 'done' ? 'Report ready' : STEP_TEXT[activeKey];
+  const heading = activeKey === 'done' ? 'Report ready' : text(activeKey);
 
   return (
     <section className="stage proc" aria-labelledby="proc-h" aria-busy={running}>
       <div className="row-between">
         <h2 id="proc-h" className="label" style={{ color: 'var(--chalk)' }}>
-          {running ? 'Analysing the run' : 'Done'}
+          {running ? (jump ? 'Analysing the jump' : 'Analysing the run') : 'Done'}
         </h2>
         {onCancel && running && (activeKey === 'prepare' || activeKey === 'track') && (
           <button type="button" className="btn-chip" onClick={onCancel}>
@@ -387,7 +467,7 @@ export function ProgressPanel({
                 )}
               </span>
               <span className="proc-step-text">
-                <span>{STEP_TEXT[k]}</span>
+                <span>{text(k)}</span>
                 <span className="mono">{detail(k, state)}</span>
               </span>
               <span className="visually-hidden">{state === 'done' ? ', done' : state === 'active' ? ', in progress' : ', waiting'}</span>
@@ -405,7 +485,7 @@ export function ProgressPanel({
         <p className="proc-tip" aria-live="off">
           <span className="label">While you wait</span>
           <span key={tip} className="proc-tip-text">
-            {TIPS[tip]}
+            {tips[tip]}
           </span>
         </p>
       )}

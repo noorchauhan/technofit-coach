@@ -101,6 +101,7 @@ export const analyses = sqliteTable(
     coachId: text('coach_id')
       .notNull()
       .references(() => users.id),
+    event: text('event', { enum: ['running', 'long_jump', 'triple_jump'] }).notNull().default('running'),
     view: text('view', { enum: ['side', 'back'] }).notNull(),
     surface: text('surface', { enum: ['treadmill', 'overground'] }).notNull(),
     speedKmh: real('speed_kmh'),

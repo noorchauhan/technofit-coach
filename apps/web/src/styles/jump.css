@@ -1,0 +1,70 @@
+/* Long and triple jump: review stage, moment list, phase bar. Phone first. */
+.jump-stage canvas {
+  width: 100%;
+  height: auto;
+  border-radius: var(--radius-md);
+}
+.jump-stage canvas[data-placing='true'] {
+  cursor: crosshair;
+  touch-action: manipulation;
+}
+.jump-steps {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.jump-steps .btn-chip {
+  padding: 0 var(--space-4);
+}
+.jump-nudge {
+  gap: var(--space-2);
+}
+.moment-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.moment {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-4);
+  width: 100%;
+  min-height: 44px;
+  padding: var(--space-2) var(--space-4);
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.moment[aria-pressed='true'] {
+  background: var(--volt-tint);
+  font-weight: 600;
+}
+.phase-bar {
+  display: flex;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+.phase-bar li {
+  flex-basis: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-2);
+}
+.phase-bar li + li {
+  border-left: 1px solid var(--line);
+}
+.phase-bar li:nth-child(2) {
+  background: var(--volt-tint);
+}

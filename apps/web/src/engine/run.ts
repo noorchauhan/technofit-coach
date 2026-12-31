@@ -9,11 +9,13 @@ import {
   type AnalysisResult,
   type Band,
   type Frame,
+  type Keyframe,
   type KeypointsFile,
   type Pt,
 } from '@stridewise/biomech';
 import { captureStills, decodeVideo, type DecodeInfo } from '../video/decoder';
 import { createPoseEngine, MODEL_URL, PoseError, type RawLandmark } from './pose';
+import { ZoomTracker, type Box, type Grey } from './zoom';
 import { clearStage, drawSkeleton, nearSideOf, smoothAt } from '../lib/draw';
 
 export type Progress = {
@@ -42,7 +44,7 @@ export type RunInput = {
   onLive?: (f: LiveFrame) => void;
 };
 
-export type KeyframeStill = { label: 'foot_strike' | 'midstance' | 'toe_off'; frame: number; tMs: number; foot: 'L' | 'R'; dataUrl: string };
+export type KeyframeStill = Keyframe & { dataUrl: string };
 
 export type RunOutput = {
   result: AnalysisResult;
@@ -94,22 +96,47 @@ function pickRunner(poses: RawLandmark[][], prev: { cx: number; cy: number } | n
   return { pose: poses[best], extra };
 }
 
-export async function runAnalysis(inp: RunInput): Promise<RunOutput> {
+export type TrackInput = Pick<RunInput, 'model' | 'maxDurationS' | 'signal' | 'onProgress' | 'onLive'> & {
+  /** follow one small, far-away athlete with a cropped view (jumps) */
+  zoom?: boolean;
+};
+export type Tracked = { frames: Frame[]; width: number; height: number; multiFrames: number; cameraMoved: boolean; keypoints: KeypointsFile; decode?: DecodeInfo; poseMode: string };
+
+/** The small grey copy the tracker compares, one shared canvas. */
+const GREY_W = 320;
+let greyCanvas: HTMLCanvasElement | null = null;
+function greyOf(bitmap: ImageBitmap): Grey {
+  const w = GREY_W,
+    h = Math.max(1, Math.round((GREY_W * bitmap.height) / bitmap.width));
+  greyCanvas ??= document.createElement('canvas');
+  if (greyCanvas.width !== w || greyCanvas.height !== h) Object.assign(greyCanvas, { width: w, height: h });
+  const ctx = greyCanvas.getContext('2d', { willReadFrequently: true })!;
+  ctx.drawImage(bitmap, 0, 0, w, h);
+  const px = ctx.getImageData(0, 0, w, h).data;
+  const data = new Uint8Array(w * h);
+  for (let i = 0; i < data.length; i++) data[i] = (px[4 * i] * 3 + px[4 * i + 1] * 6 + px[4 * i + 2]) / 10;
+  return { data, w, h };
+}
+const cropFrame = (b: ImageBitmap, r: Box) => {
+  const s = Math.min(1, 640 / Math.max(r.w, r.h));
+  return createImageBitmap(b, r.x, r.y, r.w, r.h, { resizeWidth: Math.max(1, Math.round(r.w * s)), resizeHeight: Math.max(1, Math.round(r.h * s)) });
+};
+/** Points in the cropped view back to the whole frame (both 0..1). */
+const toFrame = (p: RawLandmark[], r: Box, W: number, H: number): RawLandmark[] => p.map((q) => ({ x: (r.x + q.x * r.w) / W, y: (r.y + q.y * r.h) / H, visibility: q.visibility }));
+function bodyBox(p: RawLandmark[], W: number, H: number): Box | null {
+  const ok = p.filter((q) => q.visibility >= 0.3);
+  if (ok.length < 8) return null;
+  const xs = ok.map((q) => q.x * W),
+    ys = ok.map((q) => q.y * H);
+  const x = Math.min(...xs),
+    y = Math.min(...ys);
+  return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y };
+}
+
+/** Decode the video and find the joints in every frame. Starts again on the processor if the graphics chip gives up. */
+export async function trackVideo(file: File, inp: TrackInput): Promise<Tracked> {
   const progress = (p: Partial<Progress> & Pick<Progress, 'phase' | 'message'>) =>
     inp.onProgress?.({ frame: 0, total: null, fps: null, etaS: null, ...p });
-
-  // ---------- keypoints file path (no video) ----------
-  if (inp.source.kind === 'keypoints') {
-    progress({ phase: 'measuring', message: 'Reading keypoints' });
-    const { frames, width, height } = decodeKeypoints(inp.source.file);
-    const result = analyse(frames, { heightCm: inp.heightCm, speedKmh: inp.speedKmh }, inp.bands, { view: inp.view, surface: inp.surface, eventMethod: inp.eventMethod });
-    const keyframes = renderSkeletonStills(result, frames, width, height, inp.view);
-    progress({ phase: 'done', message: 'Done', frame: frames.length, total: frames.length });
-    return { result, keypoints: inp.source.file, frames, keyframes, stillsFromVideo: false, width, height };
-  }
-
-  // ---------- video path ----------
-  const file = inp.source.file;
   progress({ phase: 'loading-model', message: 'Loading the pose model' });
   const modelUrl = inp.model === 'lite' ? MODEL_URL.lite : MODEL_URL.full;
   const cancelled = () => new DOMException('Analysis cancelled', 'AbortError');
@@ -120,6 +147,7 @@ export async function runAnalysis(inp: RunInput): Promise<RunOutput> {
     multiFrames = 0;
   let prev: { cx: number; cy: number } | null = null;
   let info: DecodeInfo | undefined;
+  let zoom: ZoomTracker | null = null;
   let started = performance.now();
   // A second pass over the video must not add to the first: doubled frames would change the frame rate and every number.
   const forget = () => {
@@ -127,6 +155,7 @@ export async function runAnalysis(inp: RunInput): Promise<RunOutput> {
     multiFrames = 0;
     prev = null;
     info = undefined;
+    zoom = null;
     started = performance.now();
     progress({ phase: 'decoding', message: 'Finding joints in each frame' });
   };
@@ -142,8 +171,17 @@ export async function runAnalysis(inp: RunInput): Promise<RunOutput> {
           inp.onLive && index % 3 === 0
             ? await createImageBitmap(bitmap, { resizeWidth: Math.round(width * shrink), resizeHeight: Math.round(height * shrink) }).catch(() => null)
             : null;
-        const out = await engine.detect(bitmap, tMs, index);
-        const { pose, extra } = pickRunner(out.poses, prev);
+        let look: { box: Box; crop: ImageBitmap } | null = null;
+        if (inp.zoom) {
+          zoom ??= new ZoomTracker(width, height);
+          const box = zoom.look(tMs, greyOf(bitmap));
+          look = { box, crop: await cropFrame(bitmap, box) };
+          bitmap.close();
+        }
+        const raw = await engine.detect(look?.crop ?? bitmap, tMs, index);
+        const out = look ? { ...raw, w: width, h: height, poses: raw.poses.map((p) => toFrame(p, look.box, width, height)) } : raw;
+        const { pose: seen, extra } = pickRunner(out.poses, prev);
+        const pose = look && zoom && !zoom.found(tMs, seen && bodyBox(seen, width, height), look.box) ? null : seen;
         if (extra) multiFrames++;
         let pts: Pt[] = [];
         if (pose) {
@@ -168,6 +206,8 @@ export async function runAnalysis(inp: RunInput): Promise<RunOutput> {
       {
         signal: inp.signal,
         maxDurationS: inp.maxDurationS,
+        // a zoomed-in athlete needs the detail a smaller copy would throw away
+        ...(inp.zoom ? { maxLongSide: 1920 } : {}),
         onRestart: () => {
           engine.restart();
           forget();
@@ -197,6 +237,34 @@ export async function runAnalysis(inp: RunInput): Promise<RunOutput> {
   }
   if (inp.signal?.aborted) throw cancelled();
   frames.sort((a, b) => a.tMs - b.tMs);
+  const keypoints = encodeKeypoints(frames, width, height, {
+    source: file.name.slice(0, 120),
+    decoder: info?.method ?? 'unknown',
+    pose: `${engine.mode}/${engine.delegate}`,
+  });
+  // read through a function: the tracker is only assigned inside the frame callback
+  const moved = (z: ZoomTracker | null) => z?.cameraMoved ?? false;
+  return { frames, width, height, multiFrames, cameraMoved: moved(zoom), keypoints, decode: info, poseMode: `${engine.mode}/${engine.delegate}` };
+}
+
+export async function runAnalysis(inp: RunInput): Promise<RunOutput> {
+  const progress = (p: Partial<Progress> & Pick<Progress, 'phase' | 'message'>) =>
+    inp.onProgress?.({ frame: 0, total: null, fps: null, etaS: null, ...p });
+
+  // ---------- keypoints file path (no video) ----------
+  if (inp.source.kind === 'keypoints') {
+    progress({ phase: 'measuring', message: 'Reading keypoints' });
+    const { frames, width, height } = decodeKeypoints(inp.source.file);
+    const result = analyse(frames, { heightCm: inp.heightCm, speedKmh: inp.speedKmh }, inp.bands, { view: inp.view, surface: inp.surface, eventMethod: inp.eventMethod });
+    const keyframes = renderSkeletonStills(result, frames, width, height, inp.view);
+    progress({ phase: 'done', message: 'Done', frame: frames.length, total: frames.length });
+    return { result, keypoints: inp.source.file, frames, keyframes, stillsFromVideo: false, width, height };
+  }
+
+  // ---------- video path ----------
+  const file = inp.source.file;
+  const cancelled = () => new DOMException('Analysis cancelled', 'AbortError');
+  const { frames, width, height, multiFrames, keypoints, decode, poseMode } = await trackVideo(file, inp);
 
   progress({ phase: 'measuring', message: 'Working out foot strikes and angles', frame: frames.length, total: frames.length });
   await new Promise((r) => setTimeout(r, 0));
@@ -221,17 +289,12 @@ export async function runAnalysis(inp: RunInput): Promise<RunOutput> {
       keyframes = renderSkeletonStills(result, frames, width, height, inp.view);
     }
   }
-  const keypoints = encodeKeypoints(frames, width, height, {
-    source: file.name.slice(0, 120),
-    decoder: info?.method ?? 'unknown',
-    pose: `${engine.mode}/${engine.delegate}`,
-  });
   progress({ phase: 'done', message: 'Done', frame: frames.length, total: frames.length });
-  return { result, keypoints, frames, keyframes, stillsFromVideo, width, height, decode: info, poseMode: `${engine.mode}/${engine.delegate}` };
+  return { result, keypoints, frames, keyframes, stillsFromVideo, width, height, decode, poseMode };
 }
 
 /** When there is no video (keypoints import), keyframe stills show the skeleton on the dark stage. */
-function renderSkeletonStills(result: AnalysisResult, frames: Frame[], width: number, height: number, view: 'side' | 'back'): KeyframeStill[] {
+export function renderSkeletonStills(result: AnalysisResult, frames: Frame[], width: number, height: number, view: 'side' | 'back'): KeyframeStill[] {
   const scale = Math.min(1, 960 / Math.max(width, height));
   const c = document.createElement('canvas');
   c.width = Math.round(width * scale);

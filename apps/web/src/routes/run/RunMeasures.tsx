@@ -11,7 +11,7 @@ import { useRun } from './context';
 import { stateLabel, toneOf } from './RunSummary';
 
 type Filter = 'work' | 'within' | 'info';
-const AREA_ORDER = ['landing', 'legs', 'posture', 'rhythm', 'arms', 'hips'] as const;
+const AREA_ORDER = ['landing', 'legs', 'posture', 'rhythm', 'arms', 'hips', 'distance', 'runup', 'takeoff', 'hop', 'step', 'jump'] as const;
 const inFilter = (m: MetricResultT, f: Filter) => (f === 'work' ? m.state === 'close' || m.state === 'outside' : m.state === f);
 
 /** One measure inside a group card: name and value, the scale, the state, and confidence only when not high. */
@@ -74,7 +74,7 @@ export function RunMeasures() {
         <Chip label="For context" count={counts.info} active={filter === 'info'} onClick={() => setFilter('info')} />
       </ChipGroup>
 
-      {groups.length === 0 && <p className="small">Nothing in this group for this run.</p>}
+      {groups.length === 0 && <p className="small">Nothing in this group for this {d.event === 'running' ? 'run' : 'jump'}.</p>}
       {groups.map((g) => {
         const needsWork = g.all.some((m) => m.state === 'close' || m.state === 'outside');
         const open = (filter === 'work' && needsWork) || opened.has(g.area);
@@ -151,6 +151,11 @@ export function RunMeasures() {
           />
         </div>
       </details>
+      {d.event !== 'running' && (
+        <p className="small">
+          {d.fps} fps · {d.strideCount} ground contacts · engine {d.engineVersion}
+        </p>
+      )}
       {(d.score || d.curves.length > 0) && (
         <details className="more-detail">
           <summary>
@@ -161,7 +166,7 @@ export function RunMeasures() {
             {d.score && <FormScoreCard score={d.score} />}
             {d.curves.length > 0 && <CycleCurvesCard curves={d.curves} />}
             <p className="small">
-              {d.fps} fps · {d.strideCount} strides · engine {d.engineVersion}
+              {d.fps} fps · {d.strideCount} {d.event === 'running' ? 'strides' : 'ground contacts'} · engine {d.engineVersion}
               {d.promptVersion ? ` · notes prompt ${d.promptVersion}` : ''}
             </p>
           </div>

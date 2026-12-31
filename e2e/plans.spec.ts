@@ -65,6 +65,7 @@ test('admin sets plans; the coach sees theirs', async ({ page }, info) => {
   await page.getByLabel('Height, cm').fill('170');
   await page.getByLabel(/has agreed to be filmed/).check();
   await page.getByRole('button', { name: 'Add athlete' }).click();
+  await expect(page).toHaveURL(/\/athletes\/(?!new)/); // saved, before moving on
   await page.getByRole('link', { name: /New analysis|Film a first run/ }).first().click();
   await page.getByLabel('Treadmill speed, km/h').fill('10');
   await page.getByTestId('keypoints-input').setInputFiles(FIXTURE);

@@ -8,11 +8,11 @@
  */
 import { createContext, useContext, useEffect, useState } from 'react';
 import { Link, Outlet, useMatch } from 'react-router-dom';
-import { METRIC_INFO, formatValue } from '@stridewise/shared';
+import { EVENT_LABEL, METRIC_INFO, formatValue } from '@stridewise/shared';
 import { api } from '../api/client';
 import { ErrorState, Loading } from '../components/ui';
 import { ListRow, SectionLabel, Status } from '../components/v2';
-import { QUALITY_WORD, STATUS } from '../components/athleteStatus';
+import { QUALITY_WORD, STATUS, resultOf } from '../components/athleteStatus';
 import { fmtDate, fmtPace, useAsync } from '../lib/useAsync';
 import { SquadList } from './AthletesPage';
 
@@ -70,15 +70,15 @@ function RunsColumn({ athleteId, runId }: { athleteId: string; runId?: string })
         </section>
       )}
       <section aria-label="Runs">
-        <SectionLabel right="score">Runs · {list.length}</SectionLabel>
+        <SectionLabel right={list.some((r) => r.event !== 'running') ? 'score or distance' : 'score'}>{list.some((r) => r.event !== 'running') ? 'Videos' : 'Runs'} · {list.length}</SectionLabel>
         <div>
           {list.map((r, i) => (
             <ListRow
               key={r.id}
               to={`/analyses/${r.id}/summary`}
               title={`${fmtDate(r.createdAt)}${i === 0 ? ' · latest' : ''}`}
-              detail={`${r.view === 'side' ? 'Side' : 'Back'} · ${r.surface} · ${QUALITY_WORD[r.qualityOverall]}`}
-              value={r.formScore ?? '—'}
+              detail={`${r.event === 'running' ? `${r.view === 'side' ? 'Side' : 'Back'} · ${r.surface}` : EVENT_LABEL[r.event]} · ${QUALITY_WORD[r.qualityOverall]}`}
+              value={resultOf(r)}
               selected={r.id === runId}
             />
           ))}

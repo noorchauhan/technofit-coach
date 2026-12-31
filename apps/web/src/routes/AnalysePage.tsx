@@ -1,16 +1,19 @@
 import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { decodeKeypoints, DEFAULT_BANDS, type KeypointsFile, type QualityCheck } from '@stridewise/biomech';
-import type { Band } from '@stridewise/biomech';
+import type { Band, JumpResult } from '@stridewise/biomech';
 import { api, errorMessage } from '../api/client';
 import { MobileBar } from '../components/Layout';
 import { ErrorState, Field, Loading, Notice, Segmented, SelectField } from '../components/ui';
 import { FilmingGuide, ProgressPanel, QualityChecks, type AfterStage } from '../components/analyse';
+import { JumpReview, type JumpReviewResult } from '../components/JumpReview';
+import { finishJump, measureJump, trackJump, type TrackedJump } from '../engine/jump';
 import { runAnalysis, type LiveFrame, type Progress, type RunOutput } from '../engine/run';
 import { useAsync, useDocumentTitle } from '../lib/useAsync';
+import { analysisEvent, type AnalysisEvent } from '@stridewise/shared';
 
 type Source = { kind: 'video'; file: File } | { kind: 'keypoints'; file: KeypointsFile; name: string };
-type Stage = 'setup' | 'running' | 'blocked' | 'saving' | 'uploading' | 'done' | 'save-error';
+type Stage = 'setup' | 'running' | 'review' | 'blocked' | 'saving' | 'uploading' | 'done' | 'save-error';
 
 /** Engine and decoder errors are technical; say what happened and what to do instead. Detail goes to the console. */
 function friendlyRunError(e: unknown): string {
@@ -32,6 +35,9 @@ export default function AnalysePage() {
   const bands = useAsync(() => api.bands(), []);
 
   const [athleteId, setAthleteId] = useState(params.get('athlete') ?? '');
+  const [event, setEvent] = useState<AnalysisEvent>(() => analysisEvent.catch('running').parse(params.get('event')));
+  const jump = event !== 'running';
+  const [review, setReview] = useState<{ tracked: TrackedJump; auto: JumpResult } | null>(null);
   const [view, setView] = useState<'side' | 'back'>('side');
   const [surface, setSurface] = useState<'treadmill' | 'overground'>('treadmill');
   const [speed, setSpeed] = useState('');
@@ -48,16 +54,17 @@ export default function AnalysePage() {
   const [uploadPct, setUploadPct] = useState(0);
   const chosen = athletes.data?.find((a) => a.id === athleteId);
   const busy = stage === 'running' || stage === 'saving' || stage === 'uploading' || stage === 'done';
+  const unsaved = busy || stage === 'review';
   // leaving mid-analysis loses the work: ask first (browsers show their own wording)
   useEffect(() => {
-    if (!busy || stage === 'done') return;
+    if (!unsaved || stage === 'done') return;
     const warn = (e: BeforeUnloadEvent) => {
       e.preventDefault();
       e.returnValue = '';
     };
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
-  }, [busy, stage]);
+  }, [unsaved, stage]);
   const abortRef = useRef<AbortController | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const recordInput = useRef<HTMLInputElement>(null);
@@ -114,12 +121,14 @@ export default function AnalysePage() {
     else pickFile(f);
   };
 
+  const bandsNow = (bands.data as Band[] | undefined) ?? DEFAULT_BANDS;
+
   const start = async () => {
     const errs: Record<string, string> = {};
     if (!athlete) errs.athlete = 'Choose the athlete.';
     const sp = speed ? Number(speed.replace(',', '.')) : NaN;
-    if (surface === 'treadmill' && !(sp > 3 && sp < 40)) errs.speed = 'Enter the treadmill speed in km/h.';
-    if (surface === 'overground' && speed && !(sp > 3 && sp < 40)) errs.speed = 'Enter a speed between 3 and 40 km/h, or leave it blank.';
+    if (!jump && surface === 'treadmill' && !(sp > 3 && sp < 40)) errs.speed = 'Enter the treadmill speed in km/h.';
+    if (!jump && surface === 'overground' && speed && !(sp > 3 && sp < 40)) errs.speed = 'Enter a speed between 3 and 40 km/h, or leave it blank.';
     if (!source) errs.source = 'Choose or record a video.';
     setErrors(errs);
     if (Object.keys(errs).length || !athlete || !source) return;
@@ -131,13 +140,25 @@ export default function AnalysePage() {
     setOutput(null);
     setProgress(null);
     try {
+      if (event !== 'running') {
+        const tracked = await trackJump(source, { model, signal: ctrl.signal, onProgress: setProgress, onLive: setLive });
+        setLive(null);
+        if (tracked.frames.filter((f) => f.pts.length).length < 8) {
+          setRunError('The athlete could not be followed in this video. Film from the side with the phone still, and trim the clip to one jump.');
+          setStage('setup');
+          return;
+        }
+        setReview({ tracked, auto: measureJump(tracked, athlete.heightCm, bandsNow, { event }) });
+        setStage('review');
+        return;
+      }
       const out = await runAnalysis({
         source,
         view,
         surface,
         heightCm: athlete.heightCm,
         speedKmh: Number.isFinite(sp) ? sp : undefined,
-        bands: (bands.data as Band[] | undefined) ?? DEFAULT_BANDS,
+        bands: bandsNow,
         model,
         signal: ctrl.signal,
         onProgress: setProgress,
@@ -159,14 +180,32 @@ export default function AnalysePage() {
     }
   };
 
+  /** The coach has checked the moments and the scale: measure, take the stills, save. */
+  const measured = async (r: JumpReviewResult) => {
+    if (!review || !athlete || event === 'running') return;
+    setStage('saving');
+    setProgress({ phase: 'stills', message: 'Saving key moments', frame: 0, total: null, fps: null, etaS: null });
+    try {
+      const out = await finishJump(review.tracked, measureJump(review.tracked, athlete.heightCm, bandsNow, { event, ...r }));
+      setOutput(out);
+      if (out.result.blocked) return setStage('blocked');
+      setReview(null);
+      await save(out, null);
+    } catch (e) {
+      setRunError(friendlyRunError(e));
+      setStage('setup');
+    }
+  };
+
   const save = async (out: RunOutput, sp: number | null) => {
     if (!athlete) return;
     setStage('saving');
     try {
       const detail = await api.createAnalysis({
         athleteId: athlete.id,
-        view,
-        surface,
+        event,
+        view: jump ? 'side' : view,
+        surface: jump ? 'overground' : surface,
         speedKmh: sp,
         result: { ...JSON.parse(JSON.stringify(out.result)), stillsFromVideo: out.stillsFromVideo },
         keypoints: out.keypoints,
@@ -197,6 +236,7 @@ export default function AnalysePage() {
     setOutput(null);
     setProgress(null);
     setLive(null);
+    setReview(null);
     setSource(null);
   };
 
@@ -231,6 +271,7 @@ export default function AnalysePage() {
                 fileName={sourceName}
                 onCancel={stage === 'running' ? () => abortRef.current?.abort() : undefined}
                 withUpload={keepVideo && source?.kind === 'video'}
+                jump={jump}
                 after={
                   (stage === 'saving'
                     ? { stage: 'saving' }
@@ -277,12 +318,36 @@ export default function AnalysePage() {
               </div>
             )}
 
+            {stage === 'review' && review && event !== 'running' && (
+              <JumpReview
+                tracked={review.tracked}
+                event={event}
+                found={review.auto.jump?.contacts ?? null}
+                problem={review.auto.blocked}
+                onDone={(r) => void measured(r)}
+                onCancel={reset}
+              />
+            )}
+
             {stage === 'setup' && (
               <>
                 <section className="card card-gap" aria-labelledby="run-h">
                   <h2 id="run-h" className="label">
                     1 · Who and how
                   </h2>
+                  <Segmented
+                    label="What are you filming?"
+                    value={event}
+                    onChange={(v) => {
+                      setEvent(v);
+                      setErrors({});
+                    }}
+                    options={[
+                      { value: 'running', label: 'Running' },
+                      { value: 'long_jump', label: 'Long jump' },
+                      { value: 'triple_jump', label: 'Triple jump' },
+                    ]}
+                  />
                   <div className="form-grid">
                     <SelectField label="Athlete" value={athleteId} onChange={(e) => setAthleteId(e.target.value)} error={errors.athlete}>
                       <option value="">Choose…</option>
@@ -292,16 +357,16 @@ export default function AnalysePage() {
                         </option>
                       ))}
                     </SelectField>
-                    <Field
+                    {!jump && <Field
                       label={surface === 'treadmill' ? 'Treadmill speed, km/h' : 'Speed, km/h (optional)'}
                       inputMode="decimal"
                       value={speed}
                       onChange={(e) => setSpeed(e.target.value)}
                       error={errors.speed}
                       hint={surface === 'overground' ? 'Left blank, speed is estimated from the video.' : undefined}
-                    />
+                    />}
                   </div>
-                  <div className="row" style={{ alignItems: 'flex-start', gap: 'var(--space-6)' }}>
+                  {!jump && <div className="row" style={{ alignItems: 'flex-start', gap: 'var(--space-6)' }}>
                     <Segmented label="Camera view" value={view} onChange={setView} options={[{ value: 'side', label: 'Side' }, { value: 'back', label: 'Back' }]} />
                     <Segmented
                       label="Surface"
@@ -315,7 +380,7 @@ export default function AnalysePage() {
                         { value: 'overground', label: 'Overground' },
                       ]}
                     />
-                  </div>
+                  </div>}
                 </section>
 
                 <section className="card card-gap" aria-labelledby="vid-h">
@@ -323,7 +388,7 @@ export default function AnalysePage() {
                     2 · The video
                   </h2>
                   <div className="only-mobile">
-                    <FilmingGuide view={view} />
+                    <FilmingGuide view={view} event={event} />
                   </div>
                   <div
                     className="dropzone"
@@ -355,7 +420,7 @@ export default function AnalysePage() {
                     <input ref={fileInput} type="file" accept="video/*,.mov,.mp4,.m4v" hidden aria-label="Choose a video file" tabIndex={-1} onChange={(e) => pickFile(e.target.files?.[0])} data-testid="video-input" />
                     <input ref={recordInput} type="file" accept="video/*" capture="environment" hidden aria-label="Record a video" tabIndex={-1} onChange={(e) => pickFile(e.target.files?.[0])} />
                     <input ref={kpInput} type="file" accept="application/json,.json" hidden aria-label="Choose a keypoints file" tabIndex={-1} onChange={(e) => pickKeypoints(e.target.files?.[0])} data-testid="keypoints-input" />
-                    <span className="small">MP4 or MOV, 8 to 15 seconds. Only the first 20 seconds are analysed.</span>
+                    <span className="small">{jump ? 'MP4 or MOV, trimmed to one jump. Only the first 20 seconds are analysed.' : 'MP4 or MOV, 8 to 15 seconds. Only the first 20 seconds are analysed.'}</span>
                   </div>
                   {errors.source && (
                     <p className="error-text" role="alert">
@@ -403,10 +468,10 @@ export default function AnalysePage() {
           <aside className="stack">
             {!busy && (
               <div className="no-mobile">
-                <FilmingGuide view={view} />
+                <FilmingGuide view={view} event={event} />
               </div>
             )}
-            <QualityChecks checks={checks} pending={stage === 'running' || !checks} />
+            {!jump && <QualityChecks checks={checks} pending={stage === 'running' || !checks} />}
           </aside>
         </div>
       </main>

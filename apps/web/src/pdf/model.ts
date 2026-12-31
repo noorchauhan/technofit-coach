@@ -3,7 +3,7 @@
  * Privacy: first name only, no goals or notes (same rules as share links).
  */
 import { decodeKeypoints, type Frame } from '@stridewise/biomech';
-import { METRIC_INFO, STATE_WORD, formatValue, metricName, rangeText, sidesUneven, type AnalysisDetail, type CycleCurve, type Drill, type InsightRecord, type KeypointsFileT } from '@stridewise/shared';
+import { EVENT_LABEL, KEYFRAME_NAME, METRIC_INFO, STATE_WORD, formatValue, metricName, rangeText, sidesUneven, type AnalysisDetail, type CycleCurve, type Drill, type InsightRecord, type KeypointsFileT } from '@stridewise/shared';
 import { scaleDomain } from '../components/metrics';
 import { chooseDrills, sortMetrics } from '../components/report';
 import { drawSkeleton, nearSideOf, smoothAt, footPoint } from '../lib/draw';
@@ -32,6 +32,8 @@ export type PdfImage = { label: string; foot: string; jpg: Uint8Array; w: number
 export type ReportModel = {
   firstName: string;
   title: string;
+  /** "running form", "long jump" or "triple jump", for headings */
+  what: string;
   view: 'side' | 'back';
   meta: string[]; // "Side view", "Treadmill", "26 Nov 2026", "25 fps", "12 strides"
   date: string;
@@ -54,7 +56,7 @@ export type ReportModel = {
   engine: string;
 };
 
-const KF_LABEL = { foot_strike: 'Foot strike', midstance: 'Midstance', toe_off: 'Toe-off' } as const;
+const KF_LABEL = KEYFRAME_NAME;
 const FOOT = { L: 'left', R: 'right' } as const;
 
 export const scoreWord = (s: number) => (s >= 85 ? 'Strong' : s >= 60 ? 'Room to improve' : 'Main focus');
@@ -85,14 +87,17 @@ export async function buildModel(d: Detailish, firstName: string, insight: Insig
         priority: d.priorities.includes(m.key),
       };
     });
+  const jump = d.event !== 'running';
+  const what = jump ? EVENT_LABEL[d.event].toLowerCase() : 'running form';
   return {
     firstName,
-    title: `${firstName}’s running form`,
+    title: `${firstName}’s ${what}`,
+    what,
     view: d.view,
-    meta: [d.view === 'side' ? 'Side view' : 'Back view', d.surface === 'treadmill' ? 'Treadmill' : 'Overground', date, `${Math.round(d.fps)} fps`, `${d.strideCount} strides`],
+    meta: [d.view === 'side' ? 'Side view' : 'Back view', jump ? EVENT_LABEL[d.event] : d.surface === 'treadmill' ? 'Treadmill' : 'Overground', date, `${Math.round(d.fps)} fps`, jump ? `${d.strideCount} contacts` : `${d.strideCount} strides`],
     date,
     quality: { overall: d.quality.overall, notes: d.quality.checks.filter((c) => c.status !== 'pass').map((c) => c.message) },
-    headline: o?.headline ?? 'Your running form, measured from video.',
+    headline: o?.headline ?? `Your ${what}, measured from video.`,
     plain: o?.simple_explanation || o?.headline || '',
     focus: (o?.focus_areas ?? []).map((f) => ({
       name: METRIC_INFO[f.metric]?.name ?? metricName(f.metric),
@@ -126,7 +131,9 @@ async function keyframeImages(d: Detailish, kp: KeypointsFileT | null): Promise<
   const frames: Frame[] = decoded?.frames ?? [];
   const near = d.view === 'side' ? (nearSideOf(frames.map((f) => f.pts)) ?? 'L') : undefined;
   const out: PdfImage[] = [];
-  for (const k of d.keyframes.slice(0, 3)) {
+  // a triple jump has five: its three take-offs say the most
+  const chosen = d.keyframes.length > 3 ? d.keyframes.filter((k) => k.label.endsWith('_takeoff')) : d.keyframes;
+  for (const k of chosen.slice(0, 3)) {
     try {
       const W = decoded?.width ?? 1280,
         H = decoded?.height ?? 720;

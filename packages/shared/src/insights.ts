@@ -3,8 +3,9 @@
  * The LLM never measures; it writes prose from finished metrics. The fallback writes from reference_bands.explain_*.
  */
 import { z } from 'zod';
-import { confidence, view, surface, bandState, type InsightOutput, type BandRow, type Drill } from './schemas';
+import { analysisEvent, confidence, keyframeLabel, view, surface, bandState, type InsightOutput, type BandRow, type Drill } from './schemas';
 import { METRIC_INFO, formatValue, metricName } from './metricInfo';
+import { JUMP_CUES, isJumpMetric } from './jumpInfo';
 
 export const insightMetricInput = z.object({
   key: z.string(),
@@ -26,7 +27,8 @@ export const insightInput = z.object({
     /** Coach's notes on the athlete, with names, emails and phone numbers removed (prompt 1.1.0). */
     coach_notes: z.string().max(600).optional(),
   }),
-  capture: z.object({ view, surface, fps: z.number(), strides: z.number() }),
+  /** `event` is present for jumps only. `strides` counts ground contacts in a jump. */
+  capture: z.object({ event: analysisEvent.optional(), view, surface, fps: z.number(), strides: z.number() }),
   quality: z.object({ overall: z.enum(['good', 'fair', 'poor']), warnings: z.array(z.string()) }),
   metrics: z.array(insightMetricInput),
   priorities: z.array(z.string()).max(3),
@@ -35,7 +37,7 @@ export const insightInput = z.object({
     .optional(),
   allowed_drills: z.array(z.object({ id: z.string(), title: z.string(), targets: z.array(z.string()) })),
   /** Vision check only: the photos attached to the request, in order. Absent when no photos are sent. */
-  key_moments: z.array(z.object({ moment: z.enum(['foot_strike', 'midstance', 'toe_off']), foot: z.enum(['left', 'right']) })).max(3).optional(),
+  key_moments: z.array(z.object({ moment: keyframeLabel, foot: z.enum(['left', 'right']) })).max(3).optional(),
 });
 export type InsightInput = z.infer<typeof insightInput>;
 
@@ -155,13 +157,17 @@ export function checkInsight(out: InsightOutput, input: InsightInput): string[] 
 /** Build the LLM input from a saved analysis. Never includes name, email or date of birth. */
 export function buildInsightInput(args: {
   athlete: { heightCm: number; weightKg?: number | null; typicalPaceSPerKm?: number | null; goals?: string | null; notes?: string | null; name?: string | null };
-  capture: { view: 'side' | 'back'; surface: 'treadmill' | 'overground'; fps: number; strides: number };
+  capture: { event?: 'running' | 'long_jump' | 'triple_jump'; view: 'side' | 'back'; surface: 'treadmill' | 'overground'; fps: number; strides: number };
   quality: { overall: 'good' | 'fair' | 'poor'; checks: { status: string; message: string }[] };
   metrics: { key: string; value: number; unit: string; band?: [number, number]; state: 'within' | 'close' | 'outside' | 'info'; direction?: string; confidence: 'high' | 'medium' | 'low'; label?: string }[];
   priorities: string[];
   previous?: { date: string; metrics: { key: string; value: number }[] };
   drills: Drill[];
 }): InsightInput {
+  const jump = !!args.capture.event && args.capture.event !== 'running';
+  const measured = new Set(args.metrics.map((m) => m.key));
+  // a jumper gets drills for what was measured; a runner never gets jump drills
+  const suits = (d: Drill) => (jump ? d.targets.some((t) => measured.has(t)) : !d.targets.every(isJumpMetric));
   const metrics = args.metrics
     .filter((m) => m.unit !== 'class')
     .map((m) => ({
@@ -190,16 +196,17 @@ export function buildInsightInput(args: {
       ...(args.athlete.goals ? { goal: redactNotes(args.athlete.goals, args.athlete.name).slice(0, 200) } : {}),
       ...(notes ? { coach_notes: notes } : {}),
     },
-    capture: args.capture,
+    capture: { ...(jump ? { event: args.capture.event } : {}), view: args.capture.view, surface: args.capture.surface, fps: args.capture.fps, strides: args.capture.strides },
     quality: { overall: args.quality.overall, warnings: args.quality.checks.filter((c) => c.status !== 'pass').map((c) => c.message) },
     metrics,
     priorities: args.priorities.slice(0, 3),
     ...(args.previous ? { previous: { date: args.previous.date, changes } } : {}),
-    allowed_drills: args.drills.filter((d) => d.active !== false).map((d) => ({ id: d.id, title: d.title, targets: d.targets })),
+    allowed_drills: args.drills.filter((d) => d.active !== false && suits(d)).map((d) => ({ id: d.id, title: d.title, targets: d.targets })),
   };
 }
 
 const CUES: Record<string, string> = {
+  ...JUMP_CUES,
   cadence: 'Quick, light steps.',
   ground_contact_time: 'Light feet, like the ground is hot.',
   overstride_shank_angle: 'Land under your hips.',
@@ -243,8 +250,8 @@ export function ruleBasedInsight(input: InsightInput, bands: BandRow[]): Insight
     const first = input.metrics.find((m) => m.state === 'within') ?? input.metrics[0];
     focus.push({
       metric: first?.key ?? 'cadence',
-      finding: 'Every scored measure is within its range.',
-      why_it_matters: 'Keep the current form and re-film after a training block to track change.',
+      finding: input.metrics.some((m) => m.state === 'close' || m.state === 'outside') ? 'Nothing stands out clearly enough on this clip to work on first.' : 'Every scored measure is within its range.',
+      why_it_matters: input.metrics.some((m) => m.state === 'within') ? 'Keep the current form and re-film after a training block to track change.' : 'A clearer video is needed before changing anything.',
       cue: 'Keep it relaxed.',
       drill_ids: [],
       certainty: first?.confidence ?? 'medium',
@@ -259,9 +266,13 @@ export function ruleBasedInsight(input: InsightInput, bands: BandRow[]): Insight
   if (input.quality.overall !== 'good') caveats.push('Video quality was not ideal; re-film to confirm these results.');
   if (focus.some((f) => f.certainty !== 'high')) caveats.push('Some measures have lower confidence from a single camera; treat them as a guide.');
   const top = focus[0];
+  // out of range but too uncertain, or nothing in range at all: never report that as good form
+  const unclear = !pri.length && (input.metrics.some((m) => m.state === 'close' || m.state === 'outside') || !input.metrics.some((m) => m.state === 'within'));
   const headline = pri.length
     ? `Main focus: ${metricName(top.metric).toLowerCase()}. ${CUES[top.metric] ?? ''}`.trim()
-    : 'Form looks consistent. Keep building and re-test after your next block.';
+    : unclear
+      ? 'Nothing clear enough to work on from this video. Film again for a better look.'
+      : 'Form looks consistent. Keep building and re-test after your next block.';
   let progress = '';
   if (input.previous?.changes.length) {
     progress = input.previous.changes
@@ -272,6 +283,8 @@ export function ruleBasedInsight(input: InsightInput, bands: BandRow[]): Insight
   const goalLink = input.athlete.goal
     ? (pri.length
         ? `Working on ${metricName(top.metric).toLowerCase()} is one small step towards your goal: ${input.athlete.goal.replace(/\.$/, '')}.`
+        : unclear
+          ? `A clearer video will help us work towards your goal: ${input.athlete.goal.replace(/\.$/, '')}.`
         : `Your form is in good shape for your goal: ${input.athlete.goal.replace(/\.$/, '')}. Keep training consistently.`
       ).slice(0, 300)
     : '';
@@ -291,16 +304,20 @@ export function ruleBasedInsight(input: InsightInput, bands: BandRow[]): Insight
 /** Everyday-words summary for the rule-based notes: what we saw, the one thing to try, how sure we are. */
 function plainSummary(input: InsightInput, focus: { metric: string; cue: string; certainty: string }[], hasPriority: boolean): string {
   const parts: string[] = [];
+  const jump = !!input.capture.event;
+  const move = jump ? 'jump' : 'run';
+  // measures out of range but too uncertain to act on: do not call them healthy
+  const unsure = !hasPriority && input.metrics.some((m) => m.state === 'close' || m.state === 'outside');
   const within = input.metrics.filter((m) => m.state === 'within').length;
   if (!hasPriority) {
-    parts.push('We looked at how you run in this video, and everything we measure sits in a healthy range.');
-    parts.push('There is nothing you need to change right now. Keep running relaxed and film again after your next block of training.');
+    parts.push(`We looked at how you ${move} in this video, and ${unsure ? 'nothing stood out clearly enough to work on first' : 'everything we measure sits in a healthy range'}.`);
+    parts.push(unsure ? 'A clearer video from the side would tell us more. Film again after your next block of training.' : `There is nothing you need to change right now. ${jump ? 'Keep jumping freely' : 'Keep running relaxed'} and film again after your next block of training.`);
   } else {
     const top = focus[0];
     const what = (METRIC_INFO[top.metric]?.definition ?? '').replace(/\.$/, '');
-    parts.push(`We looked at how you run in this video.${within ? ' A lot of it already looks good.' : ''}`);
+    parts.push(`We looked at how you ${move} in this video.${within ? ' A lot of it already looks good.' : ''}`);
     parts.push(`The one thing to work on first is ${metricName(top.metric).toLowerCase()}${what ? ` (${what.charAt(0).toLowerCase()}${what.slice(1)})` : ''}.`);
-    parts.push(`While you run, think: "${top.cue.replace(/^["“]|["”]$/g, '').replace(/\.$/, '')}". Small changes, a few minutes at a time, work best.`);
+    parts.push(`While you ${move}, think: "${top.cue.replace(/^["“]|["”]$/g, '').replace(/\.$/, '')}". Small changes, a few minutes at a time, work best.`);
     if (focus.length > 1) parts.push(`Later, we can look at ${focus.slice(1).map((f) => metricName(f.metric).toLowerCase()).join(' and ')}.`);
   }
   if (input.quality.overall !== 'good' || focus.some((f) => f.certainty !== 'high')) parts.push('The video was not perfect for measuring, so treat this as a guide.');

@@ -24,7 +24,10 @@ export type GaitEvent = { foot: 'L' | 'R'; type: 'strike' | 'toeoff'; tMs: numbe
 export type QualityCheck = { key: string; status: 'pass' | 'warn' | 'fail'; message: string; value?: number };
 export type QualityReport = { overall: 'good' | 'fair' | 'poor'; checks: QualityCheck[] };
 
-export type Keyframe = { label: 'foot_strike' | 'midstance' | 'toe_off'; frame: number; tMs: number; foot: 'L' | 'R' };
+export type KeyframeLabel =
+  | 'foot_strike' | 'midstance' | 'toe_off'
+  | 'board_touchdown' | 'hop_takeoff' | 'step_takeoff' | 'jump_takeoff' | 'landing';
+export type Keyframe = { label: KeyframeLabel; frame: number; tMs: number; foot: 'L' | 'R' };
 
 export type AnalysisResult = {
   engineVersion: string;

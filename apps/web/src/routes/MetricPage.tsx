@@ -1,5 +1,5 @@
 import { Link, useParams } from 'react-router-dom';
-import { METRIC_INFO, formatValue, metricName, rangeText } from '@stridewise/shared';
+import { EVENT_LABEL, METRIC_INFO, formatValue, metricName, rangeText } from '@stridewise/shared';
 import { api } from '../api/client';
 import { MobileBar } from '../components/Layout';
 import { ErrorState, Loading, StateMark } from '../components/ui';
@@ -11,6 +11,12 @@ const CONF_REASON: Record<string, string> = {
   high: 'High: good frame rate, clear keypoints and enough strides.',
   medium: 'Medium: one condition was not ideal (frame rate, camera angle, visibility or stride count), or this measure is rough from one camera.',
   low: 'Low: several conditions were not ideal, or this measure is hard to read from one camera. Treat it as a guide and re-film to confirm.',
+};
+
+const JUMP_CONF: Record<string, string> = {
+  high: 'High: good frame rate, checked moments and a scale from your marks.',
+  medium: 'Medium: one condition was not ideal (frame rate, camera angle or unchecked moments), or this measure is rough from one camera.',
+  low: 'Low: several conditions were not ideal, or no marks were set for the scale. Treat it as a guide.',
 };
 
 export function MetricPage() {
@@ -32,7 +38,7 @@ export function MetricPage() {
     );
   const [min, max] = scaleDomain(m.value, m.band);
   const valueStr = `${formatValue(key, m.value, m.label)}${info.unitLabel === '°' ? '°' : ''}`;
-  const sameView = (history.data ?? []).filter((h) => h.view === d.view);
+  const sameView = (history.data ?? []).filter((h) => h.view === d.view && h.event === d.event);
   const trend = trendFrom(sameView, key);
   const focus = d.insight?.output.focus_areas.find((f) => f.metric === key);
   const drills = d.drills.filter((x) => x.targets.includes(key));
@@ -47,7 +53,7 @@ export function MetricPage() {
           <span className="small no-mobile">
             <Link to={`/athletes/${d.athleteId}`}>{d.athlete.name}</Link> / <Link to={`/analyses/${id}/measures`}>Report {fmtShortDate(d.createdAt)}</Link>
           </span>
-          <span className="label">{d.view === 'side' ? 'Side' : 'Back'} view</span>
+          <span className="label">{d.event === 'running' ? `${d.view === 'side' ? 'Side' : 'Back'} view` : EVENT_LABEL[d.event]}</span>
           <h1 className="page-title">{info.name}</h1>
           <div>
             <span className="display">{formatValue(key, m.value, m.label)}</span> <span className="unit">{info.unitLabel}</span>
@@ -91,9 +97,9 @@ export function MetricPage() {
           <p className="small">{info.how}</p>
           <dl className="facts">
             {/* one word for one thing: a stride is a full left-right cycle; each has two foot contacts */}
-            <dt>Strides used</dt>
+            <dt>{d.event === 'running' ? 'Strides used' : 'From'}</dt>
             <dd>
-              {d.strideCount} full left–right strides
+              {d.event !== 'running' ? 'one jump' : `${d.strideCount} full left–right strides`}
               {m.perStride.length > d.strideCount ? ` · ${m.perStride.length} foot contacts measured` : ''}
             </dd>
             {range && (
@@ -121,7 +127,7 @@ export function MetricPage() {
             <dt>Confidence</dt>
             <dd>{m.confidence}</dd>
           </dl>
-          <p className="small">{CONF_REASON[m.confidence]}</p>
+          <p className="small">{(d.event === 'running' ? CONF_REASON : JUMP_CONF)[m.confidence]}</p>
         </section>
         {drills.length > 0 && (
           <section className="card card-gap">

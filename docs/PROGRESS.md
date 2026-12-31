@@ -178,3 +178,10 @@
 - Fixed the runs that never reached a result on phones; reasons in `docs/DECISIONS.md`, "Runs that got stuck on phones".
 - New opt-in browser test `e2e/phone-stalls.spec.ts` breaks the decoder, pose worker and frame callbacks the way phones do, and checks that a report still opens with the right cadence. The version live until now (f845230) fails two of its cases: a decoder that never finishes, and a refused video.
 - Checks: 245 unit tests, typecheck and lint pass. Tested in desktop Chrome at phone size, not yet on a real phone.
+
+## Long jump and triple jump (branch feat/long-triple-jump, 2026-12-31)
+
+- Built end to end: event choice and filming guide, close-up tracking of a far-away athlete, the coach's check of each moment, scale from two marks, report, drills, trends, shared page and PDF. See `docs/JUMPS.md`.
+- New browser test `e2e/jumps.spec.ts` runs both events from clip to shared report at 390 and 1280 px. `JUMP_CLIP=…` runs a real clip through the decoder and pose model.
+- Fixed a race in `e2e/plans.spec.ts`: it left the page before the new athlete was saved.
+- Open: accuracy on real jumps is not tested, and the ranges need a jumps coach's review.

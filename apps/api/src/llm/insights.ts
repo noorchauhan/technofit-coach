@@ -18,6 +18,8 @@ import {
   formScoreSchema,
   cycleCurve,
   eventMethod,
+  jumpDetail,
+  KEYFRAME_NAME,
   type InsightInput,
   type InsightRecord,
 } from '@stridewise/shared';
@@ -44,6 +46,7 @@ export const resultExtra = z.object({
   score: formScoreSchema.optional(),
   curves: z.array(cycleCurve).optional(),
   eventMethod: eventMethod.optional(),
+  jump: jumpDetail.optional(),
   stillsFromVideo: z.boolean().optional(),
 });
 
@@ -96,7 +99,7 @@ export async function buildInputFor(deps: Deps, a: AnalysisRow, athlete: Athlete
     await deps.db
       .select()
       .from(analyses)
-      .where(and(eq(analyses.athleteId, a.athleteId), eq(analyses.view, a.view), lt(analyses.createdAt, a.createdAt)))
+      .where(and(eq(analyses.athleteId, a.athleteId), eq(analyses.view, a.view), eq(analyses.event, a.event), lt(analyses.createdAt, a.createdAt)))
       .orderBy(desc(analyses.createdAt))
       .limit(1)
   )[0];
@@ -115,7 +118,7 @@ export async function buildInputFor(deps: Deps, a: AnalysisRow, athlete: Athlete
       notes: athlete.notes,
       name: athlete.name,
     },
-    capture: { view: a.view, surface: a.surface, fps: a.fps, strides: a.strideCount },
+    capture: { event: a.event, view: a.view, surface: a.surface, fps: a.fps, strides: a.strideCount },
     quality,
     metrics,
     priorities: extra.priorities,
@@ -139,7 +142,7 @@ async function keyMomentPhotos(deps: Deps, a: AnalysisRow): Promise<{ images: In
     const buf = k.ref ? await deps.storage.get(k.ref) : null;
     if (!buf || buf.length > 2_000_000) continue;
     const foot = k.foot === 'L' ? 'left' : 'right';
-    images.push({ caption: `Photo ${images.length + 1}: ${k.label.replace('_', ' ')}, ${foot} foot.`, jpegBase64: buf.toString('base64') });
+    images.push({ caption: `Photo ${images.length + 1}: ${KEYFRAME_NAME[k.label].toLowerCase()}, ${foot} foot.`, jpegBase64: buf.toString('base64') });
     moments.push({ moment: k.label, foot });
   }
   return { images, moments };

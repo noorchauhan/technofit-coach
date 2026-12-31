@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { eq, and } from 'drizzle-orm';
 import { z } from 'zod';
-import { DEFAULT_BANDS } from '@stridewise/biomech';
+import { DEFAULT_BANDS, JUMP_BANDS } from '@stridewise/biomech';
 import { PASSWORD_MIN } from '@stridewise/shared';
 import { readEnv } from './env';
 import { openDb, SEED_DIR, type Db } from './db/client';
@@ -60,8 +60,9 @@ export async function seed(db: Db, env: Record<string, string | undefined>, log 
   } else log('Admin already exists; leaving accounts unchanged.');
 
   // reference bands: insert missing rows only, so admin edits survive a re-seed
+  const allBands = [...DEFAULT_BANDS, ...JUMP_BANDS];
   let added = 0;
-  for (const b of DEFAULT_BANDS) {
+  for (const b of allBands) {
     const ex = await db
       .select({ id: referenceBands.id })
       .from(referenceBands)
@@ -72,7 +73,7 @@ export async function seed(db: Db, env: Record<string, string | undefined>, log 
       added++;
     }
   }
-  log(`Reference bands: ${added} added, ${DEFAULT_BANDS.length - added} already present.`);
+  log(`Reference bands: ${added} added, ${allBands.length - added} already present.`);
 
   const file = drillFile.parse(JSON.parse(readFileSync(resolve(SEED_DIR, 'drills.json'), 'utf8')));
   let dAdded = 0;

@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import { SEED_DIR } from '../db/client';
 
 /** Bump whenever the system prompt, schema or input builder changes. Stored on every insight and analysis row. */
-export const PROMPT_VERSION = '1.2.0';
+export const PROMPT_VERSION = '1.3.0';
 
 const FALLBACK_SYSTEM = 'You are an experienced running coach. Use only the numbers in the input. Reply with JSON only, matching the provided schema.';
 

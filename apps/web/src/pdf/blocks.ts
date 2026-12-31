@@ -78,8 +78,8 @@ export function scaleKey(k: Kit, t: Theme, x: number, y: number) {
   k.text('ideal range', x + 21, y, { size: 7, font: k.f.mono, color: t.muted });
   let cx = x + 21 + k.width('ideal range', 7, k.f.mono) + 14;
   k.rect(cx, y - 1, 3.5, 12, { fill: k.c.within, radius: 1 });
-  k.text('this run (colour + word = state)', cx + 8, y, { size: 7, font: k.f.mono, color: t.muted });
-  cx += 8 + k.width('this run (colour + word = state)', 7, k.f.mono) + 14;
+  k.text('this video (colour + word = state)', cx + 8, y, { size: 7, font: k.f.mono, color: t.muted });
+  cx += 8 + k.width('this video (colour + word = state)', 7, k.f.mono) + 14;
   k.text('left to right: lower to higher', cx, y, { size: 7, font: k.f.mono, color: t.muted });
   return 14;
 }

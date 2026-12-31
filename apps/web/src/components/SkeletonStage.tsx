@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { decodeKeypoints, type Frame } from '@stridewise/biomech';
-import type { KeypointsFileT } from '@stridewise/shared';
+import { KEYFRAME_NAME, type KeyframeLabelT, type KeypointsFileT } from '@stridewise/shared';
 import { clearStage, drawSkeleton, footPoint, nearSideOf, smoothAt } from '../lib/draw';
+import { closeUp, intoView } from '../lib/follow';
 
-type KF = { label: 'foot_strike' | 'midstance' | 'toe_off'; frame: number; tMs: number; foot: 'L' | 'R'; url?: string };
+type KF = { label: KeyframeLabelT; frame: number; tMs: number; foot: 'L' | 'R'; url?: string };
 type Ev = { foot: 'L' | 'R'; type: 'strike' | 'toeoff'; tMs: number; frame: number };
 
-const KF_LABEL: Record<KF['label'], string> = { foot_strike: 'Foot strike', midstance: 'Midstance', toe_off: 'Toe-off' };
+const KF_LABEL = KEYFRAME_NAME;
 const FOOT = { L: 'left', R: 'right' } as const;
 
 /**
@@ -43,13 +44,17 @@ export function SkeletonStage({
   events,
   view,
   videoUrl,
+  close = false,
 }: {
   keypoints: KeypointsFileT | null;
   keyframes: KF[];
   events: Ev[];
   view: 'side' | 'back';
   videoUrl?: string | null;
+  /** a small, far-away athlete (jumps): start close up, with a button for the whole picture */
+  close?: boolean;
 }) {
+  const [follow, setFollow] = useState(close);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const decoded = useMemo(() => (keypoints ? decodeKeypoints(keypoints) : null), [keypoints]);
   const frames: Frame[] = decoded?.frames ?? [];
@@ -192,22 +197,25 @@ export function SkeletonStage({
     // picture rather than drawing the new skeleton over an old video frame. 'seeked' triggers the redraw.
     const usingVideo = !!v && (playing || !kfAtFrame?.url) && v.readyState >= 1;
     if (usingVideo && v.seeking) return; // the seek effect above runs first, so a new frame always starts a seek
-    c.width = W;
-    c.height = H;
+    // close up: show only the part of the frame around the athlete, enlarged
+    const r = (follow && closeUp(smoothAt(frames, frame), W, H)) || { x: 0, y: 0, w: W, h: H };
+    const k = follow ? Math.min(3, 760 / r.w) : 1;
+    c.width = Math.round(r.w * k);
+    c.height = Math.round(r.h * k);
     const ctx = c.getContext('2d');
     if (!ctx) return;
     clearStage(ctx);
     const img = kfAtFrame?.url && !(playing && v) ? images.current.get(kfAtFrame.url) : undefined;
-    if (img && img.complete && img.naturalWidth) ctx.drawImage(img, 0, 0, W, H);
-    else if (v && v.readyState >= 2) ctx.drawImage(v, 0, 0, W, H);
-    const pts = look === 'off' ? undefined : smoothAt(frames, frame);
+    if (img && img.complete && img.naturalWidth) ctx.drawImage(img, -r.x * k, -r.y * k, W * k, H * k);
+    else if (v && v.readyState >= 2) ctx.drawImage(v, -r.x * k, -r.y * k, W * k, H * k);
+    const pts = look === 'off' ? undefined : (intoView(smoothAt(frames, frame), r, k) ?? undefined);
     // foot path: where the near foot has been over the last ~0.4 s
     const trail: { x: number; y: number }[] = [];
     const pathSide = kfAtFrame?.foot ?? nearSide;
     if (showPath && look !== 'off' && pathSide && frames[frame]) {
       for (let i = frame; i >= 0 && frames[frame].tMs - frames[i].tMs <= 400; i--) {
         const p = footPoint(smoothAt(frames, i), pathSide);
-        if (p) trail.unshift(p);
+        if (p) trail.unshift({ x: (p.x - r.x) * k, y: (p.y - r.y) * k });
       }
     }
     // the foot on the ground: between its last strike and the matching toe-off
@@ -325,6 +333,11 @@ export function SkeletonStage({
         {view === 'side' && (
           <button type="button" className="toggle" aria-pressed={showAngles} disabled={look === 'off'} onClick={() => setShowAngles((v) => !v)}>
             Angles
+          </button>
+        )}
+        {close && (
+          <button type="button" className="toggle" aria-pressed={follow} onClick={() => setFollow((v) => !v)}>
+            Close up
           </button>
         )}
         <button type="button" className="toggle" aria-pressed={showPath} disabled={look === 'off'} onClick={() => setShowPath((v) => !v)}>

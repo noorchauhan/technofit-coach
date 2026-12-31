@@ -14,6 +14,13 @@
     { "id": "d11", "title": "Hill sprints, short", "description": "6 x 8 s up a moderate hill with full recovery, driving the leg behind.", "targets": ["hip_extension_toeoff", "trunk_lean"], "level": "intermediate" },
     { "id": "d12", "title": "Line running", "description": "Run along a painted line for 4 x 50 m keeping feet landing either side of it.", "targets": ["step_width"], "level": "all" },
     { "id": "d13", "title": "Relaxed arm swing", "description": "2 x 1 min running with elbows near 90 degrees, hands brushing the hips, shoulders loose.", "targets": ["arm_carriage"], "level": "all" },
-    { "id": "d14", "title": "Pogo hops", "description": "3 x 15 small quick two-foot hops with stiff ankles.", "targets": ["ground_contact_time", "knee_flexion_stance_peak"], "level": "intermediate" }
+    { "id": "d14", "title": "Pogo hops", "description": "3 x 15 small quick two-foot hops with stiff ankles.", "targets": ["ground_contact_time", "knee_flexion_stance_peak"], "level": "intermediate" },
+    { "id": "d15", "title": "Penultimate step run-ups", "description": "6 x 6-step run-ups off a flat mark: a slightly longer second-last step, then quick onto the board and run through.", "targets": ["last_step_ratio", "lj_speed_kept"], "level": "all" },
+    { "id": "d16", "title": "Pop-ups off a short run", "description": "8 x 5-step approach, take off tall with the free knee held up, land in the pit on the run.", "targets": ["takeoff_angle", "lj_contact_time"], "level": "all" },
+    { "id": "d17", "title": "Stiff-leg take-off marches", "description": "3 x 20 m marching, planting a firm leg flat under the hips and driving the free knee.", "targets": ["lj_knee_bend_touchdown", "lj_contact_time"], "level": "all" },
+    { "id": "d18", "title": "Step-hold bounds", "description": "5 x 5 alternate-leg bounds on grass, holding the thigh up and waiting for the ground.", "targets": ["tj_step_pct", "tj_jump_pct"], "level": "intermediate" },
+    { "id": "d19", "title": "Low hop over markers", "description": "6 x hop and step from a short run past flat markers, keeping the hop long rather than high.", "targets": ["tj_hop_pct", "tj_step_pct", "tj_step_speed_kept"], "level": "intermediate" },
+    { "id": "d20", "title": "Active-foot single-leg hops", "description": "3 x 6 hops each leg on grass, sweeping the foot down and back so it lands under the hips.", "targets": ["tj_step_contact_time", "tj_jump_contact_time", "tj_step_speed_kept", "tj_jump_speed_kept"], "level": "intermediate" },
+    { "id": "d21", "title": "Short-run triple jump", "description": "5 x full hop, step and jump from 6 steps, evening out the rhythm of the three contacts.", "targets": ["tj_hop_contact_time", "tj_jump_pct", "tj_jump_speed_kept"], "level": "intermediate" }
   ]
 }

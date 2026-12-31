@@ -57,6 +57,7 @@ export function toSummary(a: AnalysisRow): AnalysisSummary {
   return analysisSummary.parse({
     id: a.id,
     athleteId: a.athleteId,
+    event: a.event,
     view: a.view,
     surface: a.surface,
     speedKmh: a.speedKmh ?? null,
@@ -71,7 +72,10 @@ export function toSummary(a: AnalysisRow): AnalysisSummary {
   });
 }
 
-type RunLite = { id: string; view: string; createdAt: number; metrics: MetricResultT[]; priorities: string[] };
+type RunLite = { id: string; event?: string; view: string; createdAt: number; metrics: MetricResultT[]; priorities: string[] };
+
+/** Only the same event filmed from the same side can be compared. */
+const sameKind = (a: RunLite, b: RunLite) => a.view === b.view && (a.event ?? 'running') === (b.event ?? 'running');
 
 /** Distance outside the band in tolerance steps (0 inside it). */
 function stepsOutside(v: number, band: [number, number] | undefined, tol: number) {
@@ -88,7 +92,7 @@ function stepsOutside(v: number, band: [number, number] | undefined, tol: number
 export function athleteStatus(runs: RunLite[], bands: BandRow[]): AthleteStatusT {
   if (!runs.length) return 'new';
   const [latest] = runs;
-  const prev = runs.find((r) => r.id !== latest.id && r.view === latest.view);
+  const prev = runs.find((r) => r.id !== latest.id && sameKind(r, latest));
   if (!prev) return 'first_run';
   const key = latest.priorities[0] ?? prev.priorities[0];
   if (!key) return 'no_change';
@@ -106,12 +110,13 @@ export function athleteStatus(runs: RunLite[], bands: BandRow[]): AthleteStatusT
 
 async function runsFor(deps: Deps, athleteId: string): Promise<RunLite[]> {
   const rows = await deps.db
-    .select({ id: analyses.id, view: analyses.view, createdAt: analyses.createdAt, metricsJson: analyses.metricsJson, resultJson: analyses.resultJson })
+    .select({ id: analyses.id, event: analyses.event, view: analyses.view, createdAt: analyses.createdAt, metricsJson: analyses.metricsJson, resultJson: analyses.resultJson })
     .from(analyses)
     .where(eq(analyses.athleteId, athleteId))
     .orderBy(desc(analyses.createdAt));
   return rows.map((r) => ({
     id: r.id,
+    event: r.event,
     view: r.view,
     createdAt: r.createdAt,
     metrics: parseJson(z.array(metricResult), r.metricsJson, 'metrics'),
@@ -139,6 +144,7 @@ export async function toDetail(deps: Deps, a: AnalysisRow, athlete: AthleteRow, 
     score: extra.score ?? null,
     curves: extra.curves ?? [],
     eventMethod: extra.eventMethod ?? null,
+    jump: extra.jump ?? null,
   });
 }
 
@@ -181,9 +187,10 @@ export async function toAthlete(deps: Deps, r: AthleteRow, opts: { workingOn?: b
   };
 }
 
-/** The latest side-view run's first focus, and how its value moved since the earliest run that has it. */
+/** The latest side-view analysis's first focus (a run or a jump), and how its value moved since the earliest run that has it. */
 async function workingOn(deps: Deps, runs: RunLite[], bands: BandRow[]): Promise<Athlete['workingOn']> {
-  const side = runs.filter((x) => x.view === 'side');
+  const newest = runs.find((x) => x.view === 'side');
+  const side = newest ? runs.filter((x) => sameKind(x, newest)) : [];
   const latest = side[0];
   if (!latest) return null;
   const row = (await deps.db.select({ o: insights.outputJson }).from(insights).where(eq(insights.analysisId, latest.id)).orderBy(desc(insights.createdAt)).limit(1))[0];

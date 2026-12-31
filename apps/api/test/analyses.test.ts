@@ -30,7 +30,7 @@ describe('analyses', () => {
     expect(d.keyframes.map((k: any) => k.label)).toEqual(['foot_strike', 'midstance', 'toe_off']);
     expect(d.keyframes[0].url).toBe(`/api/analyses/${created.id}/keyframes/foot_strike`);
     expect(d).toMatchObject({ hasKeypoints: true, hasVideo: false, insight: null, athlete: { id: athleteId, name: 'Riya Menon' } });
-    expect(d.drills.length).toBe(14);
+    expect(d.drills.length).toBe(21);
 
     const kp = await t.req('GET', `/api/analyses/${created.id}/keypoints`, { cookie: coach.cookie });
     expect(await kp.json()).toEqual(keypoints);

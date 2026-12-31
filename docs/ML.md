@@ -19,6 +19,8 @@ Where `ML_RESEARCH.md` gives a verified method or value that differs from this f
 - `Frame = { tMs: number; pts: Pt[33] }`, `Pt = { x, y, v }` where v is visibility 0–1.
 - Keypoint indices (MediaPipe Pose): shoulders 11/12, elbows 13/14, wrists 15/16, hips 23/24, knees 25/26, ankles 27/28, heels 29/30, foot index (toe) 31/32. Odd = left, even = right.
 
+Long and triple jump have their own stages, measures and ranges: see `JUMPS.md`.
+
 ## Stages
 
 1. **Decode** every frame with its real presentation timestamp (never assume fps). Downscale so the long side is <= 1280 px.

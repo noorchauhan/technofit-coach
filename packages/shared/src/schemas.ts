@@ -7,6 +7,10 @@ import { z } from 'zod';
 export const id = z.string().min(1).max(64);
 export const view = z.enum(['side', 'back']);
 export const surface = z.enum(['treadmill', 'overground']);
+/** What was filmed. Runs and jumps are never compared with each other. */
+export const analysisEvent = z.enum(['running', 'long_jump', 'triple_jump']);
+export type AnalysisEvent = z.infer<typeof analysisEvent>;
+export const EVENT_LABEL: Record<AnalysisEvent, string> = { running: 'Running', long_jump: 'Long jump', triple_jump: 'Triple jump' };
 export const confidence = z.enum(['high', 'medium', 'low']);
 export const bandState = z.enum(['within', 'close', 'outside', 'info']);
 export const role = z.enum(['admin', 'coach']);
@@ -293,7 +297,18 @@ export const gaitEvent = z.object({
   frame: z.number().int(),
   quality: z.number(),
 });
-export const keyframeLabel = z.enum(['foot_strike', 'midstance', 'toe_off']);
+export const keyframeLabel = z.enum(['foot_strike', 'midstance', 'toe_off', 'board_touchdown', 'hop_takeoff', 'step_takeoff', 'jump_takeoff', 'landing']);
+export type KeyframeLabelT = z.infer<typeof keyframeLabel>;
+export const KEYFRAME_NAME: Record<KeyframeLabelT, string> = {
+  foot_strike: 'Foot strike',
+  midstance: 'Midstance',
+  toe_off: 'Toe-off',
+  board_touchdown: 'On the board',
+  hop_takeoff: 'Hop take-off',
+  step_takeoff: 'Step take-off',
+  jump_takeoff: 'Jump take-off',
+  landing: 'Landing',
+};
 export const keyframe = z.object({ label: keyframeLabel, frame: z.number().int(), tMs: z.number(), foot: z.enum(['L', 'R']) });
 export const formScoreSchema = z.object({
   overall: z.number(),
@@ -303,6 +318,28 @@ export type FormScoreT = z.infer<typeof formScoreSchema>;
 export const cycleCurve = z.object({ key: z.enum(['knee', 'hip', 'elbow']), L: z.array(z.number()).max(201), R: z.array(z.number()).max(201) });
 export type CycleCurve = z.infer<typeof cycleCurve>;
 export const eventMethod = z.enum(['stridewise', 'ochy']);
+
+/** Long and triple jump: the contacts and scale the numbers came from (mirrors @stridewise/biomech JumpDetail). */
+export const jumpContact = z.object({
+  role: z.enum(['approach', 'hop', 'step', 'jump', 'landing']),
+  foot: z.enum(['L', 'R']),
+  tdMs: z.number().min(0),
+  toMs: z.number().min(0),
+});
+export const jumpDetail = z.object({
+  event: z.enum(['long_jump', 'triple_jump']),
+  contacts: z.array(jumpContact).min(2).max(40),
+  reviewed: z.boolean(),
+  direction: z.union([z.literal(1), z.literal(-1)]),
+  mPerPx: z.number().positive(),
+  scaleFrom: z.enum(['marks', 'gravity']),
+  gravityRatio: z.number().nullable(),
+  slowMotion: z.number().min(1).max(16),
+  calibration: z.object({ x1: z.number(), y1: z.number(), x2: z.number(), y2: z.number(), metres: z.number().positive().max(100) }).nullable(),
+  boardX: z.number().nullable(),
+  technique: z.enum(['hop-dominant', 'jump-dominant', 'balanced', 'step-dominant']).optional(),
+});
+export type JumpDetailT = z.infer<typeof jumpDetail>;
 
 export const analysisResult = z.object({
   engineVersion: z.string(),
@@ -320,6 +357,7 @@ export const analysisResult = z.object({
   score: formScoreSchema.optional(),
   curves: z.array(cycleCurve).max(6).optional(),
   eventMethod: eventMethod.optional(),
+  jump: jumpDetail.optional(),
   scale: z
     .object({ mPerPx: z.number(), legPx: z.number(), groundSlopeDeg: z.number(), direction: z.union([z.literal(1), z.literal(-1)]) })
     .optional(),
@@ -343,6 +381,7 @@ export const keyframeUpload = keyframe.extend({
 
 export const createAnalysisBody = z.object({
   athleteId: id,
+  event: analysisEvent.default('running'),
   view,
   surface,
   speedKmh: z.number().min(0).max(40).nullable().optional(),
@@ -350,12 +389,17 @@ export const createAnalysisBody = z.object({
   keypoints: keypointsFile,
   keyframes: z.array(keyframeUpload).max(6),
   keepVideo: z.boolean().default(false),
+}).superRefine((b, c) => {
+  const jump = b.result.jump?.event;
+  if (b.event === 'running' ? jump : !b.result.blocked && jump !== b.event) c.addIssue({ code: 'custom', path: ['event'], message: 'The event does not match the analysis result' });
+  if (b.event !== 'running' && b.view !== 'side') c.addIssue({ code: 'custom', path: ['view'], message: 'Jumps are filmed from the side' });
 });
 export type CreateAnalysisBody = z.infer<typeof createAnalysisBody>;
 
 export const analysisSummary = z.object({
   id,
   athleteId: id,
+  event: analysisEvent.default('running'),
   view,
   surface,
   speedKmh: z.number().nullable(),
@@ -438,6 +482,7 @@ export const analysisDetail = analysisSummary.extend({
   score: formScoreSchema.nullable().default(null),
   curves: z.array(cycleCurve).default([]),
   eventMethod: eventMethod.nullable().default(null),
+  jump: jumpDetail.nullable().default(null),
 });
 export type AnalysisDetail = z.infer<typeof analysisDetail>;
 
@@ -454,6 +499,7 @@ export const sharedReport = z.object({
   coachFirstName: z.string(),
   createdAt: z.number(),
   expiresAt: z.number(),
+  event: analysisEvent.default('running'),
   view,
   focus: z.object({ headline: z.string(), why: z.string(), cue: z.string().nullable() }).nullable(),
   drills: z.array(z.object({ id: z.string(), title: z.string(), description: z.string() })).max(3),
@@ -465,7 +511,7 @@ export const sharedReport = z.object({
     })
     .nullable(),
   measures: z.array(z.object({ key: z.string(), label: z.string(), value: z.number(), display: z.string(), unit: z.string(), state: bandState })),
-  keyframes: z.array(z.object({ label: keyframeLabel, foot: z.enum(['L', 'R']), url: z.string() })),
+  keyframes: z.array(z.object({ label: keyframeLabel, foot: z.enum(['L', 'R']), url: z.string(), frame: z.number().int().optional(), tMs: z.number().optional() })),
 });
 export type SharedReport = z.infer<typeof sharedReport>;
 

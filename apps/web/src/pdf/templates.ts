@@ -119,7 +119,7 @@ async function body(f: Flow, m: ReportModel, imgs: PDFImage[], o: BodyOpts) {
   // measurements
   const rows = m.metrics;
   if (rows.length) {
-    sec('Measurements', 90, `Median of every valid stride. The box is the ideal range for this pace.`);
+    sec('Measurements', 90, m.what === 'running form' ? 'Median of every valid stride. The box is the ideal range for this pace.' : 'From one jump on video, not an official distance. The box is the starting range.');
     f.y += scaleKey(k, t, f.x, f.y) + 8;
     const cols = o.metricCols,
       gap = 22,
@@ -201,7 +201,7 @@ async function trackside(k: Kit, m: ReportModel) {
   const bandH = 214;
   k.rect(0, 0, A4.w, bandH, { fill: k.c.ink });
   k.rect(0, 0, 10, bandH, { fill: k.c.volt });
-  k.label('Stridewise · running form report', t.margin, 40, k.c.volt, 8);
+  k.label(`Stridewise · ${m.what} report`, t.margin, 40, k.c.volt, 8);
   k.text(m.title, t.margin, 60, { size: 40, font: k.f.display, color: k.c.chalk, maxWidth: 330, lineHeight: 40 });
   k.text(m.meta.join('   ·   '), t.margin, bandH - 46, { size: 8, font: k.f.mono, color: mix(k.c.chalk, k.c.ink, 0.35) });
   const q = m.quality.overall;
@@ -249,7 +249,7 @@ async function night(k: Kit, m: ReportModel) {
     return 46;
   };
   k.addPage(t.bg);
-  k.label('Running form · ' + m.meta[0], t.margin, 40, k.c.volt, 8);
+  k.label(m.what[0].toUpperCase() + m.what.slice(1) + ' · ' + m.meta[0], t.margin, 40, k.c.volt, 8);
   k.text(m.firstName, t.margin, 56, { size: 66, font: k.f.display, color: chalk, maxWidth: 300, maxLines: 1 });
   k.text(m.meta.slice(1).join('  ·  '), t.margin, 128, { size: 8, font: k.f.mono, color: t.muted });
   // hero photo on the right, score over its corner
@@ -319,7 +319,7 @@ async function editorial(k: Kit, m: ReportModel) {
   const X = t.margin,
     W = A4.w - t.margin * 2;
   k.line(X, 40, X + W, 40, { color: k.c.ink, width: 2.2 });
-  k.label('The running form report', X, 48, k.c.ink, 7.5);
+  k.label(`The ${m.what} report`, X, 48, k.c.ink, 7.5);
   k.label(m.meta.join('  ·  '), X + W, 48, k.c.muted, 6.5, 'right');
   k.line(X, 62, X + W, 62, { color: k.c.ink, width: 0.6 });
   k.text(m.title, X, 78, { size: 46, font: k.f.display, color: k.c.ink, maxWidth: W, lineHeight: 46 });
@@ -492,7 +492,7 @@ export async function renderTemplate(id: TemplateId, m: ReportModel): Promise<Ui
   const k = await Kit.create();
   k.doc.setTitle(`${m.title} · ${m.date}`);
   k.doc.setAuthor('Stridewise');
-  k.doc.setSubject('Running form report');
+  k.doc.setSubject(`${m.what[0].toUpperCase()}${m.what.slice(1)} report`);
   k.doc.setCreator('Stridewise');
   await BUILD[id](k, m);
   return k.save();

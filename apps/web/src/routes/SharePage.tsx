@@ -5,14 +5,16 @@
  */
 import { useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { STATE_WORD, formatValue, type SharedReport } from '@stridewise/shared';
+import { EVENT_LABEL, KEYFRAME_NAME, STATE_WORD, formatValue, type SharedReport } from '@stridewise/shared';
 import { api } from '../api/client';
 import { ErrorState, Loading } from '../components/ui';
+import { SkeletonStage } from '../components/SkeletonStage';
+import { useKeypoints } from '../components/report';
 import { ListRow, Status } from '../components/v2';
 import { fmtDate, useAsync, useDocumentTitle } from '../lib/useAsync';
 import { toneOf } from './run/RunSummary';
 
-const KF_LABEL = { foot_strike: 'Foot strike', midstance: 'Midstance', toe_off: 'Toe-off' } as const;
+const KF_LABEL = KEYFRAME_NAME;
 const PROGRESS = {
   improving: { tone: 'within' as const, label: 'Improving' },
   no_change: { tone: 'close' as const, label: 'Holding steady' },
@@ -42,6 +44,18 @@ function useTicks(token: string) {
   return { ticks, toggle };
 }
 
+/** A jump is filmed from far away: show the athlete close up, with the stills and the drawn figure to play through. */
+function JumpMoments({ d, token }: { d: SharedReport; token: string }) {
+  const { kp, err } = useKeypoints(`/api/share/${encodeURIComponent(token)}/keypoints`);
+  const frames = d.keyframes.map((k) => ({ ...k, frame: k.frame ?? 0, tMs: k.tMs ?? 0 }));
+  return (
+    <>
+      <SkeletonStage keypoints={kp} keyframes={frames} events={[]} view="side" close />
+      {err && <p className="small">The moments could not be loaded: {err}</p>}
+    </>
+  );
+}
+
 function AthleteView({ d, token }: { d: SharedReport; token: string }) {
   const { ticks, toggle } = useTicks(token);
   const [numbers, setNumbers] = useState(false);
@@ -65,7 +79,7 @@ function AthleteView({ d, token }: { d: SharedReport; token: string }) {
       ) : (
         <section className="focus-ink">
           <span className="label">This month</span>
-          <h2 className="focus-ink-title">Your coach will talk you through this run.</h2>
+          <h2 className="focus-ink-title">Your coach will talk you through this {d.event === 'running' ? 'run' : 'jump'}.</h2>
         </section>
       )}
 
@@ -129,8 +143,9 @@ function AthleteView({ d, token }: { d: SharedReport; token: string }) {
         )}
         {d.keyframes.length > 0 && (
           <>
-            <ListRow title="Watch your key moments" detail="Foot strike, midstance and toe-off" onClick={() => setMoments((v) => !v)} expanded={moments} />
-            {moments && (
+            <ListRow title="Watch your key moments" detail={d.event === 'running' ? 'Foot strike, midstance and toe-off' : 'Take-off and landing'} onClick={() => setMoments((v) => !v)} expanded={moments} />
+            {moments && d.event !== 'running' && <JumpMoments d={d} token={token} />}
+            {moments && d.event === 'running' && (
               <div className="share-moments">
                 {d.keyframes.map((k) => (
                   <figure key={k.label}>
@@ -154,7 +169,7 @@ function AthleteView({ d, token }: { d: SharedReport; token: string }) {
 export function SharePage() {
   const { token = '' } = useParams();
   const r = useAsync(() => api.sharedReport(token), [token]);
-  useDocumentTitle(r.data ? `${r.data.athleteFirstName}, your running` : 'Your running');
+  useDocumentTitle(r.data ? `${r.data.athleteFirstName}, your ${r.data.event === 'running' ? 'running' : EVENT_LABEL[r.data.event].toLowerCase()}` : 'Your report');
   const d = r.data;
   return (
     <div className="app">

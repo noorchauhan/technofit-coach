@@ -2,7 +2,7 @@
 
 ## 1. Scope
 
-A coach films a runner for 8–15 seconds (side view, later back view), the browser measures running form, and the app explains the result and tracks change over time. Two roles: **admin** and **coach**. No public sign-up. Web app only.
+A coach films a runner for 8–15 seconds (side view, later back view), the browser measures running form, and the app explains the result and tracks change over time. The same flow also covers one long jump or triple jump (`JUMPS.md`). Two roles: **admin** and **coach**. No public sign-up. Web app only.
 
 Inspiration: Ochy (ochy.io). Ochy publishes no algorithms; this product is rebuilt from public science (see `ML_RESEARCH.md`, `SOURCES.md`). Do not copy Ochy's UI, text or exercises.
 

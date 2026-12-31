@@ -113,7 +113,7 @@ describe('bands, drills, settings', () => {
     const coach = await t.coach('Coach One', 'one@example.test');
     expect((await (await t.req('GET', '/api/bands', { cookie: coach.cookie })).json()).length).toBeGreaterThan(10);
     const drills = await (await t.req('GET', '/api/drills', { cookie: coach.cookie })).json();
-    expect(drills.length).toBe(14);
+    expect(drills.length).toBe(21);
     expect((await t.req('GET', '/api/bands')).status).toBe(401);
   });
 

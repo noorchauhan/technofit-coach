@@ -277,7 +277,7 @@ export function ReportBody({
     <>
       <section className="split" aria-label="Video and focus">
         <div className="stack-2">
-          <SkeletonStage keypoints={kp} keyframes={d.keyframes} events={d.events} view={d.view} videoUrl={videoUrl} />
+          <SkeletonStage keypoints={kp} keyframes={d.keyframes} events={d.events} close={d.event !== 'running'} view={d.view} videoUrl={videoUrl} />
           {err && <span className="small">The skeleton could not be loaded: {err}</span>}
         </div>
         <FocusCard

@@ -21,7 +21,7 @@ export type RunCtx = {
 export const useRun = () => useOutletContext<RunCtx>();
 
 /** A calendar reminder (.ics) for the retest, so "Plan a retest" needs no server or email. */
-export function downloadRetest(firstName: string, weeks: number, from = Date.now()) {
+export function downloadRetest(firstName: string, weeks: number, from = Date.now(), what = 'running form') {
   const d = new Date(from + weeks * 7 * 86400000);
   const day = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
   const next = new Date(d.getTime() + 86400000);
@@ -36,8 +36,8 @@ export function downloadRetest(firstName: string, weeks: number, from = Date.now
     `DTSTAMP:${stamp}`,
     `DTSTART;VALUE=DATE:${day}`,
     `DTEND;VALUE=DATE:${dayEnd}`,
-    `SUMMARY:Re-film ${firstName.replace(/[,;\\]/g, ' ')}: running form retest`,
-    'DESCRIPTION:Film the same view the same way and compare with the last run.',
+    `SUMMARY:Re-film ${firstName.replace(/[,;\\]/g, ' ')}: ${what} retest`,
+    'DESCRIPTION:Film the same view the same way and compare with the last one.',
     'END:VEVENT',
     'END:VCALENDAR',
   ].join('\r\n');

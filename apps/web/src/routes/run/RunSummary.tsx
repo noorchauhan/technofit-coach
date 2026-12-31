@@ -1,6 +1,7 @@
 /** Screen D: one run, summary. The one thing, the numbers behind it, how much is in range, and what changed. */
 import { Link } from 'react-router-dom';
-import { METRIC_INFO, STATE_WORD, formatValue, metricName } from '@stridewise/shared';
+import { EVENT_LABEL, METRIC_INFO, STATE_WORD, formatValue, metricName } from '@stridewise/shared';
+import { JumpCard } from '../../components/JumpCard';
 import { ListRow, type Tone } from '../../components/v2';
 import { Loading } from '../../components/ui';
 import { fmtShortDate, firstName } from '../../lib/useAsync';
@@ -32,7 +33,7 @@ export function RunSummary() {
 
   // the previous run of the same view, and up to two priority measures that changed
   const prev = history
-    .filter((h) => h.view === d.view && h.createdAt < d.createdAt)
+    .filter((h) => h.view === d.view && h.event === d.event && h.createdAt < d.createdAt)
     .sort((a, b) => b.createdAt - a.createdAt)[0];
   const changes = prev
     ? (d.priorities.length ? d.priorities : scored.map((m) => m.key))
@@ -43,11 +44,12 @@ export function RunSummary() {
 
   // the one thing: the AI or rule-based headline and the first cue; without notes, the top measure's name
   const focus = o?.focus_areas[0];
-  const headline = o?.headline ?? (priorities[0] ? `Work on ${metricName(priorities[0].key).toLowerCase()}` : 'Everything scored is in range');
+  const headline = o?.headline ?? (priorities[0] ? `Work on ${metricName(priorities[0].key).toLowerCase()}` : scored.every((m) => m.state === 'within') ? 'Everything scored is in range' : 'Nothing clear enough to work on yet');
   const cue = focus?.cue?.replace(/^["“]|["”]$/g, '');
 
   return (
     <div className="stack run-summary">
+      <JumpCard d={d} />
       <section className="focus-ink" aria-labelledby="one-h">
         <span className="label" id="one-h">
           One thing to work on
@@ -121,7 +123,7 @@ export function RunSummary() {
         <button type="button" className="btn btn-primary" onClick={openShare}>
           Send to {first}
         </button>
-        <button type="button" className="btn" onClick={() => downloadRetest(first, weeks, d.createdAt)}>
+        <button type="button" className="btn" onClick={() => downloadRetest(first, weeks, d.createdAt, d.event === 'running' ? undefined : EVENT_LABEL[d.event].toLowerCase())}>
           Plan a retest in {weeks} weeks
         </button>
       </div>

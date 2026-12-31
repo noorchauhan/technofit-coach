@@ -5,7 +5,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, Navigate, Outlet, useLocation, useNavigate, useParams } from 'react-router-dom';
-import type { InsightRecord, PlanStatus } from '@stridewise/shared';
+import { EVENT_LABEL, type InsightRecord, type PlanStatus } from '@stridewise/shared';
 import { api, errorMessage } from '../api/client';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import { MobileBar } from '../components/Layout';
@@ -61,7 +61,7 @@ function RunMenu({ ctx, onDelete }: { ctx: RunCtx; onDelete: () => Promise<void>
             </button>
           ) : (
             <div className="stack-2">
-              <span className="small">Delete this run, its stills and keypoints? Share links stop working.</span>
+              <span className="small">Delete this {d.event === 'running' ? 'run' : 'jump'}, its stills and keypoints? Share links stop working.</span>
               <div className="row">
                 <button type="button" className="btn btn-danger" onClick={() => void onDelete()}>
                   Delete
@@ -85,7 +85,7 @@ export function ReportPage() {
   const detail = useAsync(() => api.analysis(id), [id]);
   const d = detail.data;
   const history = useAsync(() => (d ? api.athleteAnalyses(d.athleteId) : Promise.resolve([])), [d?.athleteId]);
-  useDocumentTitle(d ? `${firstName(d.athlete.name)} · run ${fmtDate(d.createdAt)}` : 'Run report');
+  useDocumentTitle(d ? `${firstName(d.athlete.name)} · ${d.event === 'running' ? 'run' : EVENT_LABEL[d.event].toLowerCase()} ${fmtDate(d.createdAt)}` : 'Report');
   const [insight, setInsight] = useState<InsightRecord | null>(null);
   const [insightLoading, setInsightLoading] = useState(false);
   const [insightError, setInsightError] = useState<string | null>(null);
@@ -154,7 +154,7 @@ export function ReportPage() {
       </main>
     );
 
-  const otherView = (history.data ?? []).find((h) => h.view !== d.view);
+  const otherView = (history.data ?? []).find((h) => d.event === 'running' && h.event === 'running' && h.view !== d.view);
   const q = QUALITY[d.qualityOverall];
   const warnings = d.quality.checks.filter((c) => c.status !== 'pass').map((c) => c.message);
   const ctx: RunCtx = {
@@ -191,7 +191,7 @@ export function ReportPage() {
           </span>
           <div className="run-meta">
             <span className="mono">
-              {fmtDateTime(d.createdAt)} · {d.view} view · {d.surface}
+              {fmtDateTime(d.createdAt)} · {d.event === 'running' ? `${d.view} view · ${d.surface}` : EVENT_LABEL[d.event].toLowerCase()}
               {d.speedKmh ? ` ${d.speedKmh} km/h` : ''}
             </span>
             {otherView && (
@@ -201,7 +201,7 @@ export function ReportPage() {
             )}
           </div>
           <div className="run-title-row">
-            <h1 className="page-title">Run report</h1>
+            <h1 className="page-title">{d.event === 'running' ? 'Run' : EVENT_LABEL[d.event]} report</h1>
             <div className="row no-print">
               <button type="button" className="btn no-mobile" onClick={() => setShareOpen(true)}>
                 Share
@@ -215,7 +215,7 @@ export function ReportPage() {
               />
             </div>
           </div>
-          <Status tone={q.tone} label={`${q.word} · ${d.strideCount} strides`} />
+          <Status tone={q.tone} label={d.event === 'running' ? `${q.word} · ${d.strideCount} strides` : `${q.word} · ${d.strideCount} contacts${d.jump?.reviewed ? ', checked' : ''}`} />
         </header>
         {d.qualityOverall !== 'good' && warnings.length > 0 && (
           <div className="run-strip" role="note">

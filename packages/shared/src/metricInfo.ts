@@ -16,9 +16,12 @@ export type MetricInfo = {
   scaleHigh: string;
 };
 
+import { JUMP_METRIC_INFO } from './jumpInfo';
+
 const I = (m: MetricInfo) => m;
 
 export const METRIC_INFO: Record<string, MetricInfo> = {
+  ...JUMP_METRIC_INFO,
   cadence: I({
     key: 'cadence', name: 'Cadence', short: 'Cadence', unitLabel: 'steps/min', decimals: 0,
     definition: 'Steps per minute, counting both feet.',

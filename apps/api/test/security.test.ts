@@ -54,8 +54,8 @@ describe('seed', () => {
     const count = (q: string) => (h.sqlite.prepare(q).get() as { n: number }).n;
     expect(count('SELECT COUNT(*) n FROM users')).toBe(1);
     expect(count("SELECT COUNT(*) n FROM users WHERE must_change_password = 1 AND role = 'admin'")).toBe(1);
-    expect(count('SELECT COUNT(*) n FROM reference_bands')).toBe(13);
-    expect(count('SELECT COUNT(*) n FROM drills')).toBe(14);
+    expect(count('SELECT COUNT(*) n FROM reference_bands')).toBe(26);
+    expect(count('SELECT COUNT(*) n FROM drills')).toBe(21);
     expect(migrate(h.sqlite)).toEqual([]); // nothing left to apply
     h.close();
   });
